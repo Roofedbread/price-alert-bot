@@ -67,7 +67,7 @@ jobs:
             run market-scan.yml                                  # live surges + daily scans
             run paper-trader.yml                                 # 🤖 fake-money robot (Alpaca paper)
           fi
-          run position.yml                                       # your SOL trade, every 5 min (for now)
+          # run position.yml                                     # 💼 #coinbase cards: PAUSED by request 2026-12-03 (remove the # to turn back on)
           if [ "$H" -eq 13 ] && due 2; then run digest.yml; fi   # daily digest, 13:02 UTC
           if [ "$(date -u +%d)" = "01" ] && [ "$H" -eq 12 ] && due 17; then run keepalive.yml; fi
           echo "tick at $(date -u +%H:%M) UTC done"
