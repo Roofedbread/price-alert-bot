@@ -1,0 +1,31 @@
+# Posts the daily market digest to Discord.
+# Run by hand: Actions tab → "Daily digest" → "Run workflow".
+
+name: Daily digest
+
+on:
+  schedule:
+    - cron: "0 13 * * *"   # 13:00 UTC = 8am New York (winter) / 5am California, before US markets open
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - run: python digest.py
+        env:
+          DISCORD_SIGNALS_WEBHOOK_URL: ${{ secrets.DISCORD_SIGNALS_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

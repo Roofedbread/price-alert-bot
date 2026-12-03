@@ -82,6 +82,17 @@ Every Monday it posts a **scorecard** comparing the paper trades to buy & hold.
 - Expect about 4–5 signals a day, mostly hourly ones.
 - ⚠️ These are rules firing, not advice or predictions. Most of these rules lost to buy & hold in the backtest. The paper scorecard is there to show whether they do any better live.
 
+## Daily market digest (`digest.py`)
+Every day at 13:00 UTC (8am New York in winter), `.github/workflows/digest.yml` posts plain facts for each symbol in `signals.yaml`:
+- price and 1-day change
+- price vs its **200-day average** (a common long-term trend gauge)
+- distance from its **52-week high**
+- **daily swing**: its typical daily move over the last 30 days (higher = bumpier ride)
+- what **$1,000 invested 1, 3 and 5 years ago** is worth today
+- "worth noticing" facts: biggest movers, 200-day crossings, 52-week highs and lows
+
+It shows the same facts for every symbol and recommends nothing. To cover more symbols, add them to `signals.yaml`. It goes to the same channel as signals.
+
 ## Good to know
 - **Memory:** `state.json` remembers which alerts already fired, so you aren't spammed. In the cloud it's carried between runs automatically.
 - **"% move" alerts** compare against real 5-minute price history from Coinbase/Yahoo, so they work right away, with no warm-up.
