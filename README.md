@@ -67,7 +67,7 @@ The file `.github/workflows/price-alerts.yml` tells GitHub to run `bot.py --once
 - **Change your alerts:** edit `watchlist.yaml`, then commit and push it. The next run uses the new settings.
 - **Pause it:** Actions → *Price alerts* → **⋯** → *Disable workflow*.
 - **Timing:** GitHub treats schedules as "best effort", so runs often come 5–15 minutes apart, not exactly every 5.
-- **60-day rule:** GitHub pauses schedules in public repos after 60 days with no new commits. It emails you first. Any small commit (like a watchlist tweak) resets the clock.
+- **60-day rule:** GitHub pauses schedules in public repos after 60 days with no activity. `.github/workflows/keepalive.yml` prevents that: on the 1st of each month it re-enables all workflows and commits a heartbeat to `keepalive.txt`. Because the bot commits to the repo, run `git pull` before pushing your own changes.
 - **Don't run it on your Mac at the same time**, or you'll get every alert twice.
 
 ## Which channel gets what (no overlap)
