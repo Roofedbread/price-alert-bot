@@ -11,6 +11,11 @@ name: Tick
 
 on:
   workflow_dispatch:
+  # Backup alarm clock: GitHub's own timer (best-effort; may start late on a new account).
+  # Several alarm clocks can call this safely: the first step skips a tick that comes
+  # within 3 minutes of another one, so the bots never run twice.
+  schedule:
+    - cron: "2-59/5 * * * *"
 
 concurrency:
   group: tick
@@ -25,7 +30,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - name: Skip if another alarm clock already ticked
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREV=$(gh run list --repo "${{ github.repository }}" --workflow tick.yml --limit 5 \
+                 --json databaseId,createdAt -q '[.[] | select(.databaseId != ${{ github.run_id }})][0].createdAt')
+          AGE=$(( $(date +%s) - $(date -d "${PREV:-1970-01-01T00:00:00Z}" +%s) ))
+          echo "previous tick ${AGE}s ago"
+          if [ "$AGE" -lt 180 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "duplicate tick, skipping"; fi
+
       - name: Start whatever is due
+        if: steps.guard.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
