@@ -82,7 +82,7 @@ The file `.github/workflows/price-alerts.yml` tells GitHub to run `bot.py --once
 #signals uses Discord cards with a green or red side stripe, and 🟢 / 🔴 on every stat (`discord_cards.py`).
 
 ## Strategy signals (`signals.py`)
-Every hour, a second workflow (`.github/workflows/signals.yml`) checks 3 strategy rules (range breakout, moving-average cross, RSI dip-buying) on daily and hourly prices for each symbol in `signals.yaml`. When a rule flips to BUY or SELL, it posts to Discord with:
+Twice an hour (at :12 for crypto bars and :42 for stock bars, ~12 minutes after each bar closes), a second workflow (`.github/workflows/signals.yml`) checks 3 strategy rules (range breakout, moving-average cross, RSI dip-buying) on daily and hourly prices for each symbol in `signals.yaml`. When a rule flips to BUY or SELL, it posts to Discord with:
 - **why** it fired (e.g. "closed above its 30-bar high"),
 - **how that rule did in the backtest** on data it had never seen (`backtest_summary.json`, from strategy-lab),
 - for sells, the **paper-trade result** (fake money, fees included).

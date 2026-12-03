@@ -5,7 +5,12 @@ name: Strategy signals
 
 on:
   schedule:
-    - cron: "7 * * * *"   # 7 minutes past every hour (bars have closed and Yahoo has caught up)
+    # Twice an hour, each just after a batch of price bars has closed AND settled (10 min):
+    #   :12 -> crypto hourly bars (close on the hour) + daily bars (crypto midnight UTC, stocks 4pm NY)
+    #   :42 -> stock hourly bars (close at :30, e.g. 10:30, 11:30)
+    # So every signal posts ~12 minutes after its bar closes. Running more often wouldn't help:
+    # the rules only change when a bar closes. Each bar is judged once, so no duplicates.
+    - cron: "12,42 * * * *"
   workflow_dispatch:
 
 concurrency:
