@@ -1,0 +1,48 @@
+# Runs signals.py every hour on GitHub's servers (free for public repos).
+# Run by hand: Actions tab → "Strategy signals" → "Run workflow".
+
+name: Strategy signals
+
+on:
+  schedule:
+    - cron: "7 * * * *"   # 7 minutes past every hour (bars have closed and Yahoo has caught up)
+  workflow_dispatch:
+
+concurrency:
+  group: signals
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # Bring back the signals memory (positions + paper trades) from the last run
+      - uses: actions/cache/restore@v4
+        with:
+          path: signals_state.json
+          key: signals-${{ github.run_id }}
+          restore-keys: signals-
+
+      - run: python signals.py
+        env:
+          DISCORD_SIGNALS_WEBHOOK_URL: ${{ secrets.DISCORD_SIGNALS_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: signals_state.json
+          key: signals-${{ github.run_id }}-${{ github.run_attempt }}

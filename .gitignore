@@ -3,6 +3,7 @@
 
 # The bot's memory between runs (changes constantly, not worth backing up)
 state.json
+signals_state.json
 .DS_Store
 
 # Python's private copy of libraries (rebuilt from requirements.txt)

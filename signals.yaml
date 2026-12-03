@@ -1,0 +1,31 @@
+# ============================================================
+# Strategy signals: settings
+# The bot checks these rules every hour and posts to Discord when one flips
+# between "buy" (own it) and "sell" (be in cash). Every signal is also
+# paper-traded with fake money, and a scorecard is posted every Monday.
+#
+# These are the SAME rules and settings tested in strategy-lab.
+# They are rules firing, not advice or predictions.
+# ============================================================
+
+timeframes: [daily, hourly]   # daily = swing signals, hourly = day-trading signals
+
+symbols:
+  crypto: [BTC, ETH, SOL, DOGE]
+  stocks: [SPY, QQQ, TSLA, NVDA]
+
+# Cost of each paper buy or sell, in percent (same as the backtest)
+costs:
+  crypto: 0.6
+  stocks: 0.05
+
+strategies:
+  range_breakout:
+    name: Range breakout
+    params: {entry_bars: 30, exit_bars: 30}
+  ma_cross:
+    name: Moving-average cross
+    params: {fast: 50, slow: 200}
+  rsi_dip:
+    name: RSI dip-buying
+    params: {period: 14, buy_below: 30, sell_above: 55}

@@ -1,0 +1,295 @@
+{
+ "daily": {
+  "BTC": {
+   "buy_hold_test": 0.48180980193596734,
+   "Range breakout": {
+    "test_return": 0.09064682837248594,
+    "win_rate": 0.4,
+    "trades": 10
+   },
+   "Moving-average cross": {
+    "test_return": 0.061486301771465746,
+    "win_rate": 0.6666666666666666,
+    "trades": 4
+   },
+   "RSI dip-buying": {
+    "test_return": -0.12013268531071042,
+    "win_rate": 0.5,
+    "trades": 7
+   }
+  },
+  "ETH": {
+   "buy_hold_test": -0.5727864843908101,
+   "Range breakout": {
+    "test_return": -0.06307287797175054,
+    "win_rate": 0.5,
+    "trades": 8
+   },
+   "Moving-average cross": {
+    "test_return": -0.6771670523945227,
+    "win_rate": 0.25,
+    "trades": 4
+   },
+   "RSI dip-buying": {
+    "test_return": -0.44447132143763346,
+    "win_rate": 0.16666666666666666,
+    "trades": 7
+   }
+  },
+  "SOL": {
+   "buy_hold_test": -0.6904669302421045,
+   "Range breakout": {
+    "test_return": -0.6746463757656367,
+    "win_rate": 0.25,
+    "trades": 8
+   },
+   "Moving-average cross": {
+    "test_return": -0.7132739454870654,
+    "win_rate": 0.0,
+    "trades": 3
+   },
+   "RSI dip-buying": {
+    "test_return": -0.4981464077648695,
+    "win_rate": 0.0,
+    "trades": 5
+   }
+  },
+  "DOGE": {
+   "buy_hold_test": -0.6737156855454195,
+   "Range breakout": {
+    "test_return": -0.4842180520747167,
+    "win_rate": 0.125,
+    "trades": 8
+   },
+   "Moving-average cross": {
+    "test_return": -0.6290878538665393,
+    "win_rate": 0.0,
+    "trades": 4
+   },
+   "RSI dip-buying": {
+    "test_return": -0.21247661879347401,
+    "win_rate": 0.5,
+    "trades": 7
+   }
+  },
+  "SPY": {
+   "buy_hold_test": 0.685686084933073,
+   "Range breakout": {
+    "test_return": 0.23037643018965204,
+    "win_rate": 0.625,
+    "trades": 8
+   },
+   "Moving-average cross": {
+    "test_return": 0.43533613330262644,
+    "win_rate": 1.0,
+    "trades": 2
+   },
+   "RSI dip-buying": {
+    "test_return": 0.14802807175998445,
+    "win_rate": 1.0,
+    "trades": 3
+   }
+  },
+  "QQQ": {
+   "buy_hold_test": 0.7481153222154067,
+   "Range breakout": {
+    "test_return": 0.329769175172695,
+    "win_rate": 0.7142857142857143,
+    "trades": 7
+   },
+   "Moving-average cross": {
+    "test_return": 0.5010477492254781,
+    "win_rate": 1.0,
+    "trades": 2
+   },
+   "RSI dip-buying": {
+    "test_return": 0.19822291420857097,
+    "win_rate": 1.0,
+    "trades": 4
+   }
+  },
+  "TSLA": {
+   "buy_hold_test": 0.7385925801434838,
+   "Range breakout": {
+    "test_return": 0.2630958440905291,
+    "win_rate": 0.42857142857142855,
+    "trades": 8
+   },
+   "Moving-average cross": {
+    "test_return": -0.2946521054957002,
+    "win_rate": 0.5,
+    "trades": 4
+   },
+   "RSI dip-buying": {
+    "test_return": -0.024688554662003703,
+    "win_rate": 0.3333333333333333,
+    "trades": 3
+   }
+  },
+  "NVDA": {
+   "buy_hold_test": 2.264185541990178,
+   "Range breakout": {
+    "test_return": 0.958345055608955,
+    "win_rate": 0.5,
+    "trades": 8
+   },
+   "Moving-average cross": {
+    "test_return": 1.3521975276353881,
+    "win_rate": 0.5,
+    "trades": 2
+   },
+   "RSI dip-buying": {
+    "test_return": 0.04584219353601027,
+    "win_rate": 1.0,
+    "trades": 2
+   }
+  }
+ },
+ "hourly": {
+  "BTC": {
+   "buy_hold_test": -0.22157443634708274,
+   "Range breakout": {
+    "test_return": -0.4904366794738556,
+    "win_rate": 0.1590909090909091,
+    "trades": 45
+   },
+   "Moving-average cross": {
+    "test_return": -0.1296669883904361,
+    "win_rate": 0.26666666666666666,
+    "trades": 16
+   },
+   "RSI dip-buying": {
+    "test_return": -0.3621629391155412,
+    "win_rate": 0.38636363636363635,
+    "trades": 44
+   }
+  },
+  "ETH": {
+   "buy_hold_test": -0.2755823462783453,
+   "Range breakout": {
+    "test_return": -0.5109076075386965,
+    "win_rate": 0.16666666666666666,
+    "trades": 43
+   },
+   "Moving-average cross": {
+    "test_return": -0.12720408585828902,
+    "win_rate": 0.29411764705882354,
+    "trades": 18
+   },
+   "RSI dip-buying": {
+    "test_return": -0.4109810148204106,
+    "win_rate": 0.3333333333333333,
+    "trades": 36
+   }
+  },
+  "SOL": {
+   "buy_hold_test": -0.1517761314288889,
+   "Range breakout": {
+    "test_return": -0.22629307821758515,
+    "win_rate": 0.2972972972972973,
+    "trades": 37
+   },
+   "Moving-average cross": {
+    "test_return": 0.1567042826329783,
+    "win_rate": 0.3333333333333333,
+    "trades": 16
+   },
+   "RSI dip-buying": {
+    "test_return": -0.42408832851396305,
+    "win_rate": 0.4594594594594595,
+    "trades": 37
+   }
+  },
+  "DOGE": {
+   "buy_hold_test": -0.4173799585165261,
+   "Range breakout": {
+    "test_return": -0.5126168086515063,
+    "win_rate": 0.175,
+    "trades": 40
+   },
+   "Moving-average cross": {
+    "test_return": -0.17013541541566346,
+    "win_rate": 0.2,
+    "trades": 16
+   },
+   "RSI dip-buying": {
+    "test_return": -0.3182034590826328,
+    "win_rate": 0.4318181818181818,
+    "trades": 44
+   }
+  },
+  "SPY": {
+   "buy_hold_test": 0.08968497364345795,
+   "Range breakout": {
+    "test_return": -0.016540335075640566,
+    "win_rate": 0.21428571428571427,
+    "trades": 15
+   },
+   "Moving-average cross": {
+    "test_return": 0.06761455782972137,
+    "win_rate": 0.3333333333333333,
+    "trades": 6
+   },
+   "RSI dip-buying": {
+    "test_return": 0.06458316659370111,
+    "win_rate": 0.7142857142857143,
+    "trades": 14
+   }
+  },
+  "QQQ": {
+   "buy_hold_test": 0.09618763522193086,
+   "Range breakout": {
+    "test_return": 0.0018937972759229815,
+    "win_rate": 0.36363636363636365,
+    "trades": 12
+   },
+   "Moving-average cross": {
+    "test_return": 0.09516963448548355,
+    "win_rate": 0.2,
+    "trades": 5
+   },
+   "RSI dip-buying": {
+    "test_return": 0.0032196215976372233,
+    "win_rate": 0.6153846153846154,
+    "trades": 13
+   }
+  },
+  "TSLA": {
+   "buy_hold_test": 0.015744984601004486,
+   "Range breakout": {
+    "test_return": -0.13085858342731904,
+    "win_rate": 0.3,
+    "trades": 11
+   },
+   "Moving-average cross": {
+    "test_return": -0.03436174209630738,
+    "win_rate": 0.8,
+    "trades": 6
+   },
+   "RSI dip-buying": {
+    "test_return": 0.2342550407236652,
+    "win_rate": 0.8125,
+    "trades": 16
+   }
+  },
+  "NVDA": {
+   "buy_hold_test": -0.14938790451030315,
+   "Range breakout": {
+    "test_return": -0.21400972567768406,
+    "win_rate": 0.3076923076923077,
+    "trades": 14
+   },
+   "Moving-average cross": {
+    "test_return": -0.07953726395591687,
+    "win_rate": 0.16666666666666666,
+    "trades": 6
+   },
+   "RSI dip-buying": {
+    "test_return": -0.03975039125042845,
+    "win_rate": 0.7692307692307693,
+    "trades": 13
+   }
+  }
+ },
+ "generated": "2026-12-02"
+}

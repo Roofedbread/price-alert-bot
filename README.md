@@ -70,6 +70,18 @@ The file `.github/workflows/price-alerts.yml` tells GitHub to run `bot.py --once
 - **60-day rule:** GitHub pauses schedules in public repos after 60 days with no new commits. It emails you first. Any small commit (like a watchlist tweak) resets the clock.
 - **Don't run it on your Mac at the same time**, or you'll get every alert twice.
 
+## Strategy signals (`signals.py`)
+Every hour, a second workflow (`.github/workflows/signals.yml`) checks 3 strategy rules (range breakout, moving-average cross, RSI dip-buying) on daily and hourly prices for each symbol in `signals.yaml`. When a rule flips to BUY or SELL, it posts to Discord with:
+- **why** it fired (e.g. "closed above its 30-bar high"),
+- **how that rule did in the backtest** on data it had never seen (`backtest_summary.json`, from strategy-lab),
+- for sells, the **paper-trade result** (fake money, fees included).
+
+Every Monday it posts a **scorecard** comparing the paper trades to buy & hold.
+
+- Signals go to the webhook in the `DISCORD_SIGNALS_WEBHOOK_URL` secret, or to the price-alerts channel if that's not set.
+- Expect about 4–5 signals a day, mostly hourly ones.
+- ⚠️ These are rules firing, not advice or predictions. Most of these rules lost to buy & hold in the backtest. The paper scorecard is there to show whether they do any better live.
+
 ## Good to know
 - **Memory:** `state.json` remembers which alerts already fired, so you aren't spammed. In the cloud it's carried between runs automatically.
 - **"% move" alerts** compare against real 5-minute price history from Coinbase/Yahoo, so they work right away, with no warm-up.
