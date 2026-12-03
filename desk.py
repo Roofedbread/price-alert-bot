@@ -17,6 +17,7 @@ Facts and rules firing, not advice. Nothing here touches real money.
 Runs inside market_scan.py (same job, same memory file). Posts to DISCORD_DESK_WEBHOOK_URL (#trade-desk) only.
 """
 
+import csv
 import os
 import re
 import xml.etree.ElementTree as ET
@@ -40,6 +41,13 @@ TIME_LIMIT_DAYS = 10
 MAX_OPEN_BUYS = 5
 REVIEW_COOLDOWN_DAYS = 3       # don't re-review the same symbol within 3 days
 AMBER = 0xF1C40F
+# 📒 Permanent trade journal: one row per desk trade (BUY, WAIT and SKIP alike), never trimmed.
+# The cloud job commits it to GitHub after each run, so desk reviews can use the full history.
+JOURNAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "journal", "desk_journal.csv")
+JOURNAL_COLS = ["id", "opened", "symbol", "market", "strategy", "verdict", "scout", "entry", "stop", "target",
+                "risk_pct", "change", "vol_ratio", "dollar_vol_m", "market_mood", "news_count", "catalysts",
+                "passed", "deal_breakers", "worries", "on_alpaca", "status", "closed", "exit", "exit_reason",
+                "result_pct", "pl_usd"]
 
 
 # ===========================================================================
@@ -500,6 +508,39 @@ def recap_card(desk, now):
 # The desk
 # ===========================================================================
 
+def write_journal(trades):
+    """Add new trades to the journal and update closed ones. Rows are never deleted."""
+    rows = {}
+    if os.path.exists(JOURNAL):
+        with open(JOURNAL, newline="") as f:
+            rows = {r["id"]: r for r in csv.DictReader(f)}
+    before = dict(rows)
+    for t in trades:
+        tid = f"{t['opened']}|{t['symbol']}"
+        j = t.get("journal", {})
+        old = rows.get(tid, {})
+        row = {**old, "id": tid, "opened": t["opened"], "symbol": t["symbol"], "market": t["market"],
+               "strategy": t.get("strategy") or "scanner", "verdict": t["verdict"],
+               "entry": round(t["entry"], 6), "stop": round(t["stop"], 6), "target": round(t["target"], 6),
+               "on_alpaca": "yes" if t.get("alpaca") else "no",
+               "status": "closed" if "result" in t else "open"}
+        for k, v in j.items():
+            row[k] = "" if v is None else v
+        if "result" in t:
+            row.update(closed=t.get("closed", ""), exit=round(t["exit"], 6), exit_reason=t.get("exit_reason", ""),
+                       result_pct=round(t["result"] * 100, 2),
+                       pl_usd="" if t.get("pl") is None else round(t["pl"], 2))
+        rows[tid] = {k: str(row.get(k, "")) for k in JOURNAL_COLS}   # strings, so "unchanged" compares true
+    if rows == before:
+        return False
+    os.makedirs(os.path.dirname(JOURNAL), exist_ok=True)
+    with open(JOURNAL, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=JOURNAL_COLS)
+        w.writeheader()
+        w.writerows(sorted(rows.values(), key=lambda r: r["opened"]))
+    return True
+
+
 def add_to_inbox(state, c):
     """Called by the scout (market_scan / surges) for each new find."""
     c = dict(c)
@@ -554,6 +595,14 @@ def run(state, now, dry_run=False):
              "opened": now.isoformat(), "entry": plan["entry"], "stop": plan["stop"], "target": plan["target"]}
         if c.get("strategy"):
             t.update(strategy=c["strategy"], shares=c.get("shares"))
+        t["journal"] = {   # what the desk knew when it decided, for the permanent journal
+            "scout": c.get("why", ""), "risk_pct": round(plan["risk_pct"], 4), "change": round(c["change"], 4),
+            "vol_ratio": round(c["vol_ratio"], 2), "dollar_vol_m": round(c["dollar_vol"] / 1e6, 1),
+            "market_mood": None if moods[c["market"]] is None else round(moods[c["market"]], 4),
+            "news_count": len(news["news"]), "catalysts": "; ".join(l for l, _ in news["catalysts"]),
+            "passed": " | ".join(x for ok, x in checks if ok is True),
+            "deal_breakers": " | ".join(x for ok, x in checks if ok is False),
+            "worries": " | ".join(x for ok, x in checks if ok is None)}
         note = None
         if verdict == "BUY" and not dry_run:
             try:
@@ -576,6 +625,14 @@ def run(state, now, dry_run=False):
     if now.weekday() == 0 and now.hour >= 13 and desk.get("scorecard_week") != week and desk["trades"]:
         cards.append(scorecard_card(desk, now))
         desk["scorecard_week"] = week
+
+    # 📒 Permanent journal (before trimming memory, so nothing is lost)
+    if not dry_run:
+        try:
+            if write_journal(desk["trades"]):
+                print("  desk: journal updated")
+        except Exception as e:
+            print(f"  desk: journal write failed ({type(e).__name__}: {e})")
 
     # Keep memory small
     cutoff = (now - timedelta(days=90)).isoformat()

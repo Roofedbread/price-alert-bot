@@ -153,6 +153,12 @@ average moving from one side of the slow average to the other between two consec
 Change the stock, averages or share count in `ma_cross.yaml`, then commit and push. Check it by hand with
 `.venv/bin/python ma_scout.py`, which only prints what it sees.
 
+### 📒 Permanent trade journal (`journal/desk_journal.csv`)
+Every desk trade gets one row, BUYs, WAITs and SKIPs alike: what the scout saw, the news, the skeptic's passed checks,
+deal-breakers and worries, the market mood, and later how the trade ended. Rows are never deleted. The cloud job commits the file
+after any run that changed it, so a "desk review" can look at the full history, not just the last 90 days.
+Open it in any spreadsheet app, or view it on GitHub.
+
 ## Daily market digest (`digest.py`)
 Every day at 13:00 UTC (8am New York in winter), `.github/workflows/digest.yml` posts plain facts for each symbol in `signals.yaml`:
 - price and 1-day change

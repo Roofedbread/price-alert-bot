@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write    # to commit the desk's permanent trade journal
 
 jobs:
   scan:
@@ -45,6 +45,18 @@ jobs:
           ALPACA_DESK_SECRET_KEY: ${{ secrets.ALPACA_DESK_SECRET_KEY }}
           DISCORD_DESK_WEBHOOK_URL: ${{ secrets.DISCORD_DESK_WEBHOOK_URL }}   # 🗂️ trading desk
           DISCORD_MENTION_USER_ID: ${{ secrets.DISCORD_MENTION_USER_ID }}
+
+      # 📒 Save the desk's permanent trade journal to the repo (only when it changed)
+      - name: Commit desk journal
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add journal/desk_journal.csv 2>/dev/null || exit 0
+          git diff --cached --quiet && { echo "journal unchanged"; exit 0; }
+          git commit -m "Desk journal update"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && exit 0; sleep 5; done
+          echo "couldn't push the journal (it stays in the next run's changes)"
 
       - uses: actions/cache/save@v4
         if: always()
