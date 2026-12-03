@@ -100,6 +100,15 @@ def get_crypto_history(symbol):
     return sorted((c[0] + 300, float(c[4])) for c in resp.json())
 
 
+def get_crypto_daily(symbol):
+    """Daily (high, low) for recent COMPLETED days from Coinbase, oldest first."""
+    url = f"https://api.exchange.coinbase.com/products/{symbol}-USD/candles"
+    resp = requests.get(url, params={"granularity": 86400}, headers=HEADERS, timeout=10)
+    resp.raise_for_status()
+    candles = sorted(resp.json())  # [start_time, low, high, open, close, volume]
+    return [(float(c[2]), float(c[1])) for c in candles[:-1]]  # drop today's unfinished day
+
+
 def get_stock_price(symbol):
     """Latest stock/ETF price from Yahoo Finance via yfinance (free, may be ~15 min delayed)."""
     price = yf.Ticker(symbol).fast_info["last_price"]
@@ -112,6 +121,15 @@ def get_stock_history(symbol):
     """Recent 5-minute prices from Yahoo Finance. Returns (timestamp, price), oldest first."""
     df = yf.Ticker(symbol).history(period="2d", interval="5m")
     return [(int(ts.timestamp()) + 300, float(close)) for ts, close in df["Close"].items()]
+
+
+def get_stock_daily(symbol):
+    """Daily (high, low) for recent COMPLETED trading days from Yahoo, oldest first."""
+    df = yf.Ticker(symbol).history(period="3mo", interval="1d")
+    today = datetime.now(df.index.tz).date() if len(df) else None
+    rows = [(float(h), float(l)) for ts, h, l in zip(df.index, df["High"], df["Low"])
+            if ts.date() != today]  # drop today's unfinished day
+    return rows
 
 
 # ---------------------------------------------------------------------------
@@ -140,23 +158,47 @@ def fmt(price):
 # Checking the rules
 # ---------------------------------------------------------------------------
 
-def check_levels(label, key, price, rule, state):
+def level_alert(label, state_key, crossed, text, state):
     """
     Level alerts fire ONCE when a price crosses the line, then "re-arm" only after the
     price goes back across. That way you don't get spammed every 5 minutes.
     """
+    if crossed and not state["levels"].get(state_key):
+        send_alert(text)
+        state["levels"][state_key] = True
+    elif not crossed:
+        state["levels"].pop(state_key, None)  # re-arm
+
+
+def check_levels(label, key, price, rule, state):
+    """Fixed levels you type in watchlist.yaml (above: / below:)."""
     for direction in ("above", "below"):
         level = rule.get(direction)
         if level is None:
             continue
         crossed = price > level if direction == "above" else price < level
-        state_key = f"{key}:{direction}:{level}"  # includes the level, so editing it re-arms
-        if crossed and not state["levels"].get(state_key):
-            arrow = "📈" if direction == "above" else "📉"
-            send_alert(f"{arrow} **{label}** is {direction} {fmt(level)}: now {fmt(price)}")
-            state["levels"][state_key] = True
-        elif not crossed:
-            state["levels"].pop(state_key, None)  # re-arm
+        arrow = "📈" if direction == "above" else "📉"
+        level_alert(label, f"{key}:{direction}:{level}", crossed,  # level in key: editing it re-arms
+                    f"{arrow} **{label}** is {direction} {fmt(level)}: now {fmt(price)}", state)
+
+
+def check_range(label, key, price, rule, daily_fn, symbol, state):
+    """
+    Range breaks: alert when price goes above the highest high (or below the lowest low)
+    of the last `range_days` completed days. Recalculated every check, so it never goes stale.
+    """
+    days = rule.get("range_days")
+    if not days:
+        return
+    recent = daily_fn(symbol)[-days:]
+    if len(recent) < days * 0.8:
+        return  # not enough history (e.g. a brand-new coin)
+    high = max(h for h, _ in recent)
+    low = min(l for _, l in recent)
+    level_alert(label, f"{key}:range_high", price > high,
+                f"📈 **{label}** broke above its {days}-day high ({fmt(high)}): now {fmt(price)}", state)
+    level_alert(label, f"{key}:range_low", price < low,
+                f"📉 **{label}** broke below its {days}-day low ({fmt(low)}): now {fmt(price)}", state)
 
 
 def check_move(label, key, price, rule, history_fn, symbol, cooldown_minutes, state, now):
@@ -194,12 +236,12 @@ def check_move(label, key, price, rule, history_fn, symbol, cooldown_minutes, st
 def run_check(config, state):
     cooldown = config.get("cooldown_minutes", 60)
     groups = [
-        ("crypto", get_crypto_price, get_crypto_history),
-        ("stocks", get_stock_price, get_stock_history),
+        ("crypto", get_crypto_price, get_crypto_history, get_crypto_daily),
+        ("stocks", get_stock_price, get_stock_history, get_stock_daily),
     ]
     now = time.time()
 
-    for group, get_price, get_history in groups:
+    for group, get_price, get_history, get_daily in groups:
         for rule in config.get(group) or []:
             symbol = str(rule["symbol"]).upper()
             label = rule.get("name", symbol)
@@ -208,6 +250,7 @@ def run_check(config, state):
                 price = get_price(symbol)
                 log(f"  {label}: {fmt(price)}")
                 check_levels(label, key, price, rule, state)
+                check_range(label, key, price, rule, get_daily, symbol, state)
                 check_move(label, key, price, rule, get_history, symbol, cooldown, state, now)
             except Exception as e:
                 # One bad symbol or network hiccup shouldn't crash the whole bot.

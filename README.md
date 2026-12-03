@@ -1,7 +1,8 @@
 # Price Alert Bot
 
 Watches crypto and stock prices and pings you in **Discord** when:
-- a price crosses a level you set (e.g. "Bitcoin above $110,000"), or
+- a price breaks out of its recent range (e.g. "Tesla broke above its 30-day high"),
+- a price crosses a level you set (e.g. "Bitcoin above $65,000"), or
 - a price moves a lot in a short time (e.g. "Solana moved 5% in an hour").
 
 **Cost: $0.** It uses Coinbase's free public price API for crypto and Yahoo Finance (via `yfinance`) for stocks.

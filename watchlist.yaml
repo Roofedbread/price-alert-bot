@@ -1,47 +1,77 @@
 # ============================================================
-# Your watchlist — edit this file freely, no coding needed.
-# The bot re-reads it every check, so changes apply without a restart.
+# Your watchlist. Edit this file freely, no coding needed.
+# The bot re-reads it on every check.
 #
 # For each symbol you can set any of these (all optional):
-#   above: 100000            -> alert when price goes ABOVE this
-#   below: 80000             -> alert when price goes BELOW this
+#   range_days: 30           -> alert when price breaks above its 30-day high
+#                               or below its 30-day low (recalculated automatically)
+#   above: 100000            -> alert when price goes ABOVE a fixed price you choose
+#   below: 80000             -> alert when price goes BELOW a fixed price you choose
 #   move_percent: 3          -> alert when price moves 3% (up or down)...
 #   move_window_minutes: 60  -> ...within this many minutes
 #
+# How the move_percent values were chosen (2026-12-02, from 30 days of data):
+# each is set just above that symbol's "top 5%" one-hour move, so you get a few
+# alerts a week, not dozens a day. Lower = more alerts, higher = fewer.
+#
 # Lines starting with # are comments and are ignored.
-# The example levels below are placeholders: set your own!
 # ============================================================
 
-check_every_minutes: 5   # how often to check prices
+check_every_minutes: 5   # how often to check when running on your Mac (the cloud uses its own schedule)
 cooldown_minutes: 60     # after a "% move" alert, stay quiet this long for that symbol
 
-# Crypto prices come from Coinbase (symbol = the coin's ticker, e.g. BTC, ETH, SOL, DOGE)
+# Crypto prices come from Coinbase (symbol = the coin's ticker as listed on Coinbase)
 crypto:
   - symbol: BTC
     name: Bitcoin
-    above: 65000
-    below: 55000
-    move_percent: 3
+    range_days: 30
+    move_percent: 2       # typical 1h move 0.29%, big 1.17%
     move_window_minutes: 60
 
   - symbol: ETH
     name: Ethereum
-    move_percent: 4
+    range_days: 30
+    move_percent: 2.5     # typical 0.31%, big 1.21%
     move_window_minutes: 60
 
   - symbol: SOL
     name: Solana
-    move_percent: 5
+    range_days: 30
+    move_percent: 3       # typical 0.34%, big 1.46%
     move_window_minutes: 60
 
-# Stock/ETF prices come from Yahoo Finance (only move during market hours, ~15 min delay)
+  # --- Meme coins (very volatile: higher thresholds) ---
+  - symbol: DOGE
+    name: Dogecoin
+    range_days: 30
+    move_percent: 3       # typical 0.35%, big 1.40%
+    move_window_minutes: 60
+
+  # More meme coins on Coinbase you could add (suggested move_percent in brackets):
+  # PEPE (4), BONK (4), WIF (4), SHIB (3), FLOKI (3), TRUMP (5)
+
+# Stock/ETF prices come from Yahoo Finance (only move during US market hours, ~15 min delay)
 stocks:
   - symbol: SPY
     name: S&P 500 ETF
-    move_percent: 1.5
+    range_days: 30
+    move_percent: 1.5     # typical 1h move 0.18%, big 1.01%
+    move_window_minutes: 60
+
+  - symbol: QQQ
+    name: Nasdaq 100 ETF
+    range_days: 30
+    move_percent: 2.5     # typical 0.32%, big 1.89%
     move_window_minutes: 60
 
   - symbol: TSLA
     name: Tesla
-    move_percent: 3
+    range_days: 30
+    move_percent: 3.5     # typical 0.34%, big 2.98%
+    move_window_minutes: 60
+
+  - symbol: NVDA
+    name: Nvidia
+    range_days: 30
+    move_percent: 4.5     # typical 0.71%, big 4.02%
     move_window_minutes: 60
