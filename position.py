@@ -2,8 +2,14 @@
 Hourly position update → #signals: how YOUR holdings are doing.
 
 Your positions are private, so they are NOT stored in this (public) repo. They come from the
-MY_POSITIONS secret / .env value, as JSON, for example:
-    MY_POSITIONS=[{"symbol": "SOL", "invested": 64, "entry": 65.10, "bought": "2026-12-03T13:30:00Z"}]
+MY_POSITIONS secret / .env value, as JSON. Two ways:
+
+  1. Automatic, from Coinbase (needs a VIEW-ONLY Coinbase API key):
+        MY_POSITIONS=["SOL"]
+     Balance, cost and buy time are read from your Coinbase history every hour.
+     Key: the COINBASE_API_KEY_NAME + COINBASE_API_SECRET secrets, or locally cdp_api_key.txt.
+  2. Typed in by hand:
+        MY_POSITIONS=[{"symbol": "SOL", "invested": 64, "entry": 65.10, "bought": "2026-12-03T13:30:00Z"}]
   - invested: dollars you put in
   - entry:    the price you paid per coin (your app calls it "average cost")
   - bought:   when you bought (UTC), used for "high/low since you bought"
@@ -24,11 +30,81 @@ import requests
 from discord_cards import GRAY, asof, card, cpct, posted_now, price, send_cards, stripe
 
 HEADERS = {"User-Agent": "price-alert-bot position tracker"}
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def coinbase_client():
+    """A Coinbase client using a VIEW-ONLY key. Refuses to run with a key that can trade or transfer."""
+    from coinbase.rest import RESTClient
+    name, secret = os.getenv("COINBASE_API_KEY_NAME", "").strip(), os.getenv("COINBASE_API_SECRET", "").strip()
+    path = os.path.join(HERE, "cdp_api_key.txt")
+    if not (name and secret) and os.path.exists(path):
+        t = open(path).read()
+        name, secret = t.split("NAME:", 1)[1].split("SECRET:", 1)[0].strip(), t.split("SECRET:", 1)[1].strip()
+    if not (name and secret):
+        raise RuntimeError("no Coinbase key set")
+    c = RESTClient(api_key=name, api_secret=secret.replace("\\n", "\n"))
+    perms = c.get("/api/v3/brokerage/key_permissions")
+    if perms.get("can_trade") or perms.get("can_transfer"):
+        raise RuntimeError("this Coinbase key can trade or transfer; use a View-only key")
+    return c
+
+
+def coinbase_position(sym, c):
+    """Your balance, what it cost (fees included) and when you first bought, from Coinbase history."""
+    accounts, after = [], None
+    while True:
+        params = {"limit": 100, **({"starting_after": after} if after else {})}
+        r = c.get("/v2/accounts", params=params)
+        accounts += r["data"]
+        after = (r.get("pagination") or {}).get("next_starting_after")
+        if not after:
+            break
+    balance, buys = 0.0, []
+    for a in accounts:
+        if a["currency"]["code"] != sym:
+            continue
+        balance += float(a["balance"]["amount"])
+        tx = c.get(f"/v2/accounts/{a['id']}/transactions", params={"limit": 100})["data"]
+        buys += [x for x in tx if x["type"] in ("buy", "advanced_trade_fill", "trade")
+                 and float(x["amount"]["amount"]) > 0 and x["native_amount"]["currency"] == "USD"]
+    if balance <= 0 or not buys:
+        raise RuntimeError(f"no {sym} balance or buys found on Coinbase")
+    coins_bought = sum(float(x["amount"]["amount"]) for x in buys)
+    spent = sum(float(x["native_amount"]["amount"]) for x in buys)
+    entry = spent / coins_bought                      # break-even price per coin, fees included
+    first = min(x["created_at"] for x in buys)
+    # How much went to fees/spread: what you paid vs. the market price at that minute
+    fee = None
+    try:
+        t0 = datetime.fromisoformat(first.replace("Z", "+00:00"))
+        r = requests.get(f"https://api.exchange.coinbase.com/products/{sym}-USD/candles",
+                         params={"granularity": 60, "start": t0.isoformat(),
+                                 "end": (t0 + timedelta(minutes=2)).isoformat()}, headers=HEADERS, timeout=10)
+        mkt = sorted(r.json())[0][4]
+        if len(buys) == 1:
+            fee = spent - coins_bought * mkt
+    except Exception:
+        pass
+    return {"symbol": sym, "invested": entry * balance, "entry": entry, "bought": first,
+            "coins": balance, "fee": fee, "source": "Coinbase"}
 
 
 def positions():
+    """Your positions: strings are read live from Coinbase, dicts are used as typed."""
     raw = os.getenv("MY_POSITIONS", "").strip()
-    return json.loads(raw) if raw else []
+    items = json.loads(raw) if raw else []
+    out, client = [], None
+    for p in items:
+        if isinstance(p, str):
+            try:
+                client = client or coinbase_client()
+                p = coinbase_position(p.upper(), client)
+            except Exception as e:
+                print(f"couldn't read {p} from Coinbase: {type(e).__name__}: {str(e)[:80]}")
+                p = {"symbol": p}
+        out.append(p)
+    return out
 
 
 def candles(symbol, hours=48):
@@ -72,9 +148,12 @@ def position_card(p):
         fields += [
             ("Your position", f"**${value:,.2f}** (you put in ${invested:,.2f})", False),
             ("Gain / loss", f"{cpct(now_price / entry - 1, 1)} · **{'+' if gain >= 0 else '-'}${abs(gain):,.2f}**", True),
-            ("You bought at", price(entry), True),
+            ("Break-even price" if p.get("source") else "You bought at",
+             price(entry) + (" _(fees included)_" if p.get("source") else ""), True),
             ("Coins held", f"{coins:.4f} {sym}", True),
         ]
+        if p.get("fee") is not None:
+            fields.append(("Fees + spread when you bought", f"${p['fee']:,.2f} ({p['fee'] / invested:.1%} of your buy)", True))
         color = stripe(gain / invested)
         if p.get("bought"):
             since = [x for x in c if datetime.fromtimestamp(x[0], timezone.utc) >= datetime.fromisoformat(p["bought"].replace("Z", "+00:00")) - timedelta(hours=1)]
@@ -87,7 +166,8 @@ def position_card(p):
 
     return card(title=f"💼 Your {sym} · {price(now_price)}",
                 description=f"{asof(when)}\n{posted_now()}", color=color, fields=fields,
-                footer="Hourly position update · facts only, not advice · fees not included")
+                footer=f"Hourly position update · facts only, not advice"
+                       + (" · live from your Coinbase (view-only)" if p.get("source") else " · fees not included"))
 
 
 def main():

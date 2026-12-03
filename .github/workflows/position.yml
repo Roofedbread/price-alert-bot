@@ -27,6 +27,8 @@ jobs:
       - run: python position.py
         env:
           MY_POSITIONS: ${{ secrets.MY_POSITIONS }}
+          COINBASE_API_KEY_NAME: ${{ secrets.COINBASE_API_KEY_NAME }}   # view-only key
+          COINBASE_API_SECRET: ${{ secrets.COINBASE_API_SECRET }}
           DISCORD_SIGNALS_WEBHOOK_URL: ${{ secrets.DISCORD_SIGNALS_WEBHOOK_URL }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_MENTION_USER_ID: ${{ secrets.DISCORD_MENTION_USER_ID }}
