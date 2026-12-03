@@ -9,3 +9,5 @@ signals_state.json
 # Python's private copy of libraries (rebuilt from requirements.txt)
 .venv/
 __pycache__/
+data/
+market_state.json

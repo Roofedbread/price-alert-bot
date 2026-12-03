@@ -1,0 +1,51 @@
+# Whole-market scanner (S&P 500 + top 100 coins) → #scanner. Free on public repos.
+# Run by hand: Actions tab → "Market scan" → "Run workflow".
+
+name: Market scan
+
+on:
+  schedule:
+    # Just after each market's day has closed (+ settle time). Each day is judged only once,
+    # so the extra summer/winter run for stocks never double-posts.
+    - cron: "20 0 * * *"        # crypto day ends at midnight UTC
+    - cron: "20 20 * * 1-5"     # stocks close 4pm New York = 20:00 UTC in summer
+    - cron: "20 21 * * 1-5"     #                          = 21:00 UTC in winter
+  workflow_dispatch:
+
+concurrency:
+  group: market-scan
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # Memory: which days were already judged + hits being followed for 10 days
+      - uses: actions/cache/restore@v4
+        with:
+          path: market_state.json
+          key: market-${{ github.run_id }}
+          restore-keys: market-
+
+      - run: python market_scan.py
+        env:
+          DISCORD_SCANNER_WEBHOOK_URL: ${{ secrets.DISCORD_SCANNER_WEBHOOK_URL }}
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: market_state.json
+          key: market-${{ github.run_id }}-${{ github.run_attempt }}

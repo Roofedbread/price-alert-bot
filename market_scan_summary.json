@@ -1,0 +1,50 @@
+{
+ "generated": "2026-12-02",
+ "horizon_days": 10,
+ "breakout_vol": {
+  "name": "30-day breakout on high volume",
+  "stocks": {
+   "events": 3061,
+   "up": 0.08624632473048023,
+   "down": 0.09572035282587389,
+   "big": 0.1793531525645214,
+   "test_up": 0.11578947368421053,
+   "test_events": 950,
+   "verdict": "noise",
+   "verdict_text": "\u274c No better than a random day"
+  },
+  "crypto": {
+   "events": 820,
+   "up": 0.1902439024390244,
+   "down": 0.11829268292682926,
+   "big": 0.3073170731707317,
+   "test_up": 0.12628865979381443,
+   "test_events": 388,
+   "verdict": "real_up",
+   "verdict_text": "\u2705 Real: bigger moves after it, tilted UP"
+  }
+ },
+ "high52_vol": {
+  "name": "52-week high on high volume",
+  "stocks": {
+   "events": 1366,
+   "up": 0.07540263543191801,
+   "down": 0.07833089311859444,
+   "big": 0.15080527086383602,
+   "test_up": 0.1334841628959276,
+   "test_events": 442,
+   "verdict": "noise",
+   "verdict_text": "\u274c No better than a random day"
+  },
+  "crypto": {
+   "events": 74,
+   "up": 0.2702702702702703,
+   "down": 0.13513513513513514,
+   "big": 0.3783783783783784,
+   "test_up": 0.23076923076923078,
+   "test_events": 13,
+   "verdict": "weak",
+   "verdict_text": "\ud83e\udd0f Weak / not reliable"
+  }
+ }
+}

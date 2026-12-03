@@ -1,5 +1,3 @@
-# NOTE: copy of strategy-lab/scanners.py so live scanners match the tested ones.
-# If you change them there, copy the file here again.
 """
 "Unusual activity" scanners.
 
@@ -46,6 +44,22 @@ def breakout_with_volume(df, bars=30, vol_multiple=2.0):
     prev_high = df["High"].rolling(bars).max().shift(1)
     avg_vol = df["Volume"].rolling(20).mean().shift(1)
     return (df["Close"] > prev_high) & (df["Volume"] >= vol_multiple * avg_vol)
+
+
+def high52_with_volume(df, bars=252, vol_multiple=2.0):
+    """
+    New 52-week high on heavy volume: close above the highest high of the previous `bars`
+    bars (252 trading days for stocks; pass 365 for crypto, which trades every day),
+    on at least `vol_multiple` × the 20-day average volume.
+    """
+    prev_high = df["High"].rolling(bars, min_periods=int(bars * 0.9)).max().shift(1)
+    avg_vol = df["Volume"].rolling(20).mean().shift(1)
+    return (df["Close"] > prev_high) & (df["Volume"] >= vol_multiple * avg_vol)
+
+
+def volume_ratio(df):
+    """Today's volume ÷ the 20-day average before it (2.0 = twice the usual)."""
+    return df["Volume"] / df["Volume"].rolling(20).mean().shift(1)
 
 
 def breakout_without_volume(df, bars=30, vol_multiple=2.0):

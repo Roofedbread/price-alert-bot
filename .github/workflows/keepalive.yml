@@ -28,7 +28,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for wf in price-alerts.yml signals.yml digest.yml keepalive.yml; do
+          for wf in price-alerts.yml signals.yml digest.yml market-scan.yml keepalive.yml; do
             gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" && echo "enabled $wf"
           done
 
