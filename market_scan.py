@@ -29,6 +29,7 @@ import pandas as pd
 import yaml
 
 import scanners as sc
+import desk
 import surges
 import universe as u
 from discord_cards import (GRAY, GREEN, PURPLE, RED, SCANNER_WEBHOOK, WEBHOOK, card, cpct, dot,
@@ -258,6 +259,11 @@ def run_market(market, state, summary, skip, now, dry_run, force):
                            f"for the day that closed {ts(end)}")
 
     if not force:
+        for r in hits.head(MAX_HIT_CARDS).itertuples():      # the trading desk reviews the top hits
+            desk.add_to_inbox(state, {"market": market, "symbol": r.symbol, "name": r.name, "price": r.price,
+                                      "change": r.change, "vol_ratio": r.vol_ratio or 0, "dollar_vol": r.dollar_vol,
+                                      "time": end, "why": "🔭 " + ("52-week high" if r.high52 else "30-day breakout")
+                                                          + " on volume (daily close)"})
         for r in hits.itertuples():
             state["hits"].append({"market": market, "symbol": r.symbol, "day": key, "price": r.price})
         state["last_day"][market] = key
@@ -300,6 +306,10 @@ def main():
     if summaries:
         send_cards(summaries, dry_run=args.dry_run, webhook=SCANNER_WEBHOOK,
                    content=f"📋 **Daily market summary** · {posted_now()}")
+
+    # 3. The trading desk reviews everything the scout found this run, and follows open trades
+    print("Trading desk...")
+    desk.run(state, now, args.dry_run)
 
     # Keep the memory small: drop scored hits older than ~60 days
     cutoff = (now - pd.Timedelta(days=60)).isoformat()

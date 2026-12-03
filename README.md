@@ -123,6 +123,19 @@ A robot that trades **fake money** in an **Alpaca paper account** ($100,000 of p
 - **Memory:** `paper_state.json` (start date + starting prices for the buy & hold comparison), cached between runs.
 - **Try it:** `.venv/bin/python paper_trader.py --dry-run` shows what it would do without placing orders.
 
+## 🗂️ Trading desk (`desk.py`)
+Four rule-based "agents" (free, no AI API) review every find from the whole-market scanner, 24/7:
+1. 🔭 **Volume scout**: `market_scan.py` + `surges.py` drop each new surge and top daily hit in the desk's inbox.
+2. 📰 **News reporter**: the latest headlines that name the coin/company (Yahoo Finance for stocks, Google News search for crypto) and a keyword guess at the reason: earnings, listing, deal, upgrade, hack, lawsuit, share sale…
+3. 📐 **Trade planner**: entry = now, stop = 2 average daily swings (ATR) below, target = 2× the risk, max 10 days.
+4. 🤨 **Skeptic**: a checklist that tries to kill the trade (no tested edge, thin trading, chasing a big jump, red-flag news or no clear reason, a stop too far away, the whole market in a downtrend, too many open trades) → **BUY / WAIT / SKIP**.
+
+Every candidate, BUYs and SKIPs alike, is followed with $1,000 of fake money until its stop, target or 10 days, and the closes are posted. Every **Monday**, a scorecard compares BUYs with WAITs/SKIPs. If the skipped trades do as well, the skeptic's rules need work. Rules are written by Claude; ask for a "desk review" in a chat to go over the results.
+- Posts only to `DISCORD_DESK_WEBHOOK_URL` (#trade-desk). Without it, the desk still tracks everything but stays quiet.
+- Memory: the `desk` section of `market_state.json` (same cache as the scanner).
+- Google News' feed is for personal, non-commercial use. If this ever becomes a paid product, switch to a news API that allows commercial use.
+- Facts and rules firing, not advice. Nothing here touches real money.
+
 ## Daily market digest (`digest.py`)
 Every day at 13:00 UTC (8am New York in winter), `.github/workflows/digest.yml` posts plain facts for each symbol in `signals.yaml`:
 - price and 1-day change

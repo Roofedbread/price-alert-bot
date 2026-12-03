@@ -41,6 +41,7 @@ jobs:
           DISCORD_SCANNER_WEBHOOK_URL: ${{ secrets.DISCORD_SCANNER_WEBHOOK_URL }}
           DISCORD_SIGNALS_WEBHOOK_URL: ${{ secrets.DISCORD_SIGNALS_WEBHOOK_URL }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_DESK_WEBHOOK_URL: ${{ secrets.DISCORD_DESK_WEBHOOK_URL }}   # 🗂️ trading desk
           DISCORD_MENTION_USER_ID: ${{ secrets.DISCORD_MENTION_USER_ID }}
 
       - uses: actions/cache/save@v4

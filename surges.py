@@ -19,6 +19,7 @@ import requests
 import yfinance as yf
 
 import universe as u
+import desk
 from discord_cards import GREEN, card, cpct, price, send_cards, ts
 
 THRESHOLD = {"crypto": 0.15, "stocks": 0.07}   # minimum jump
@@ -135,6 +136,8 @@ def check(state, skip, names, now, dry_run=False):
             continue
         seen[key] = {"day": day, "level": level}
         cards.append(surge_card(s, level if prev.get("day") == day else 1))
+        if prev.get("day") != day:      # first surge of the day → the trading desk reviews it
+            desk.add_to_inbox(state, {**s, "why": f"⚡ Live surge ({s['window']})"})
     print(f"  surges: {len(found)} found, {len(cards)} new")
     if cards:
         send_cards(cards, dry_run=dry_run, content=f"⚡ **Market surge{'s' * (len(cards) > 1)}** "
