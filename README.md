@@ -113,6 +113,16 @@ Every 5 minutes (every `tick.yml` run; for now, while tracking the SOL trade), *
 **🚨 Drop alert:** if a holding falls **10% below your break-even price** (`POSITION_DROP_ALERT`, default 0.10), a red 🚨 card pings you in #coinbase. It fires once per drop and re-arms after the price recovers to within 8%. Memory: `position_state.json`, cached between runs.
 Facts only: it never says buy or sell.
 
+## 🤖 Paper-trading robot (`paper_trader.py`)
+A robot that trades **fake money** in an **Alpaca paper account** ($100,000 of practice money at real market prices), so you can see whether a rule works before risking anything.
+- **The rule:** range breakout on **daily** bars (same as signals.py) on the 8 symbols in `signals.yaml`. When the rule says "own it", the bot buys **$10,000** (fake) of that symbol; when it says "be out", it sells all of it.
+- **Runs:** at :12 and :42 (from `tick.yml`). Alpaca is its memory: it only trades when the rule disagrees with what the account holds, so most runs do nothing, and a missed run fixes itself on the next one. Stock orders placed after the close fill at the next market open.
+- **Discord:** a 🤖 card for every trade, and every **Monday** a scoreboard of **the bot vs. just buying $10,000 of each and holding**. That comparison is the real test, and it needs a few months to mean much. Posts go to `DISCORD_PAPER_WEBHOOK_URL` (#paper-bot), or #signals if that's not set.
+- **Safety:** it only talks to `paper-api.alpaca.markets` and refuses to run on an account that isn't a paper account (paper account numbers start with "PA").
+- **Keys:** Alpaca **paper** keys in the `ALPACA_API_KEY_ID` + `ALPACA_API_SECRET_KEY` secrets (and `.env` locally).
+- **Memory:** `paper_state.json` (start date + starting prices for the buy & hold comparison), cached between runs.
+- **Try it:** `.venv/bin/python paper_trader.py --dry-run` shows what it would do without placing orders.
+
 ## Daily market digest (`digest.py`)
 Every day at 13:00 UTC (8am New York in winter), `.github/workflows/digest.yml` posts plain facts for each symbol in `signals.yaml`:
 - price and 1-day change

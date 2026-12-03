@@ -65,6 +65,7 @@ jobs:
           if due 12 || due 42; then
             run signals.yml                                      # ~12 min after hourly bars close
             run market-scan.yml                                  # live surges + daily scans
+            run paper-trader.yml                                 # 🤖 fake-money robot (Alpaca paper)
           fi
           run position.yml                                       # your SOL trade, every 5 min (for now)
           if [ "$H" -eq 13 ] && due 2; then run digest.yml; fi   # daily digest, 13:02 UTC

@@ -1,0 +1,46 @@
+# 🤖 Paper-trading robot (FAKE money, Alpaca paper account) → #paper-bot.
+# Started by tick.yml at :12 and :42. It only trades when the daily range-breakout rule
+# disagrees with what the paper account holds, so most runs do nothing.
+
+name: Paper trader
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: paper-trader
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  trade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      # Memory: start date + starting prices for the buy & hold comparison
+      - uses: actions/cache/restore@v4
+        with:
+          path: paper_state.json
+          key: paper-${{ github.run_id }}
+          restore-keys: paper-
+      - run: python paper_trader.py
+        env:
+          ALPACA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY_ID }}         # PAPER keys only
+          ALPACA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET_KEY }}
+          DISCORD_PAPER_WEBHOOK_URL: ${{ secrets.DISCORD_PAPER_WEBHOOK_URL }}
+          DISCORD_SIGNALS_WEBHOOK_URL: ${{ secrets.DISCORD_SIGNALS_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_MENTION_USER_ID: ${{ secrets.DISCORD_MENTION_USER_ID }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: paper_state.json
+          key: paper-${{ github.run_id }}-${{ github.run_attempt }}

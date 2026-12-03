@@ -13,3 +13,4 @@ data/
 market_state.json
 cdp_api_key*
 position_state.json
+paper_state.json
