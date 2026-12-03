@@ -112,6 +112,8 @@ def reporter(c):
             if any(re.search(rf"\b{re.escape(w)}\b", h[2].lower()) for w in words)]
     found = []
     for label, pattern, kind in CATALYSTS:
+        if kind == "earnings" and c["market"] == "crypto":
+            continue      # coins don't report earnings; "Q4"/"revenue" in crypto headlines is noise
         if any(re.search(pattern, h[2], re.I) for h in news):
             found.append((label, kind))
     return {"news": news, "catalysts": found, "coin_name": name}
