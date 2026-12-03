@@ -21,6 +21,8 @@ WEBHOOK = (os.getenv("DISCORD_SIGNALS_WEBHOOK_URL", "").strip()
 # #scanner channel. If it isn't set, scanner cards are NOT sent anywhere (just printed),
 # so they never end up mixed into another channel.
 SCANNER_WEBHOOK = os.getenv("DISCORD_SCANNER_WEBHOOK_URL", "").strip()
+# #coinbase channel: hourly updates on your own holdings. Falls back to #signals until it's set.
+COINBASE_WEBHOOK = os.getenv("DISCORD_COINBASE_WEBHOOK_URL", "").strip() or WEBHOOK
 
 # Your Discord user ID (a number). When set, every post @mentions you so your phone/desktop
 # notifies you even if the channel is muted. Mentions only notify from the message text,

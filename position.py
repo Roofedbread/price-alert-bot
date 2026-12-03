@@ -1,5 +1,5 @@
 """
-Hourly position update → #signals: how YOUR holdings are doing.
+Hourly position update → #coinbase: how YOUR holdings are doing.
 
 Your positions are private, so they are NOT stored in this (public) repo. They come from the
 MY_POSITIONS secret / .env value, as JSON. Two ways:
@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from discord_cards import GRAY, asof, card, cpct, posted_now, price, send_cards, stripe
+from discord_cards import COINBASE_WEBHOOK, GRAY, asof, card, cpct, posted_now, price, send_cards, stripe
 
 HEADERS = {"User-Agent": "price-alert-bot position tracker"}
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -181,7 +181,7 @@ def main():
         except Exception as e:
             print(f"couldn't build {p.get('symbol')}: {type(e).__name__}")
     if cards:
-        send_cards(cards, dry_run=args.dry_run)
+        send_cards(cards, dry_run=args.dry_run, webhook=COINBASE_WEBHOOK)
     else:
         print("no positions set (MY_POSITIONS is empty)")
 

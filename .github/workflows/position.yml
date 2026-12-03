@@ -1,4 +1,4 @@
-# Hourly update on your own holdings → #signals. Started by tick.yml at :02 each hour.
+# Hourly update on your own holdings → #coinbase. Started by tick.yml at :02 each hour.
 # Your positions live in the MY_POSITIONS secret (never in this public repo).
 
 name: Position update
@@ -29,6 +29,7 @@ jobs:
           MY_POSITIONS: ${{ secrets.MY_POSITIONS }}
           COINBASE_API_KEY_NAME: ${{ secrets.COINBASE_API_KEY_NAME }}   # view-only key
           COINBASE_API_SECRET: ${{ secrets.COINBASE_API_SECRET }}
+          DISCORD_COINBASE_WEBHOOK_URL: ${{ secrets.DISCORD_COINBASE_WEBHOOK_URL }}
           DISCORD_SIGNALS_WEBHOOK_URL: ${{ secrets.DISCORD_SIGNALS_WEBHOOK_URL }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_MENTION_USER_ID: ${{ secrets.DISCORD_MENTION_USER_ID }}
