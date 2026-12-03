@@ -33,7 +33,7 @@ from discord_cards import GRAY, GREEN, RED, card, cpct, posted_now, price, send_
 # reviews and tracks everything, it just doesn't post.
 DESK_WEBHOOK = os.getenv("DISCORD_DESK_WEBHOOK_URL", "").strip()
 FOOTER = "🗂️ Trading desk · rules by Claude · fake money, not advice"
-STAKE = 1_000                  # fake dollars per desk trade (BUYs and the shadow-tracked SKIPs)
+STAKE = 200                # fake dollars per desk trade (5 × $200 = the $1,000 budget)
 COST = {"crypto": 0.006, "stocks": 0.0005}   # per side, same as the backtests
 TIME_LIMIT_DAYS = 10
 MAX_OPEN_BUYS = 5
@@ -223,7 +223,7 @@ def skeptic(c, news, plan, open_buys, mood):
 VERDICT = {"BUY": ("🟢 BUY", GREEN), "WAIT": ("🟡 WAIT", AMBER), "SKIP": ("🔴 SKIP", RED)}
 
 
-def desk_card(c, news, plan, verdict, checks):
+def desk_card(c, news, plan, verdict, checks, note=None):
     label, color = VERDICT[verdict]
     nm = news["coin_name"] if c["market"] == "crypto" else c.get("name", c["symbol"])
     # Links only when short (Google News links are ~300 characters and eat Discord's size limit)
@@ -244,7 +244,7 @@ def desk_card(c, news, plan, verdict, checks):
             ("📐 Planner", f"Entry {price(plan['entry'])} · stop {price(plan['stop'])} ({cpct(-plan['risk_pct'], 0)}) · "
                           f"target {price(plan['target'])} ({cpct(2 * plan['risk_pct'], 0)}) · max {TIME_LIMIT_DAYS} days", False),
             ("🤨 Skeptic", "\n".join(f"{icon[ok]} {t}" for ok, t in checks), False),
-            ("Verdict", f"**{label}** · {action}", False),
+            ("Verdict", f"**{label}** · {action}" + (f"\n{note}" if note else ""), False),
         ],
         footer=FOOTER)
 
@@ -256,7 +256,9 @@ def exit_card(t):
     return card(title=f"🗂️ {t['symbol']} {label} · {cpct(r, 1)}",
                 description=(f"{posted_now()}\n\nThis was {tag}, opened {ts(datetime.fromisoformat(t['opened']))} "
                              f"at {price(t['entry'])}, closed at {price(t['exit'])} (fees included)."
-                             + (f" On ${STAKE:,} fake: **{'+' if r >= 0 else '-'}${abs(r) * STAKE:,.2f}**." if t["verdict"] == "BUY" else "")),
+                             + (f" 💰 On the desk's Alpaca paper account: **{'+' if t['pl'] >= 0 else '-'}${abs(t['pl']):,.2f}**."
+                                if t.get("pl") is not None else
+                                f" On ${STAKE:,} fake: **{'+' if r >= 0 else '-'}${abs(r) * STAKE:,.2f}**." if t["verdict"] == "BUY" else "")),
                 color=GREEN if r > 0 else RED, footer=FOOTER)
 
 
@@ -315,6 +317,130 @@ def settle(t, now):
 
 
 # ===========================================================================
+# 💰 The desk's own Alpaca PAPER account (fake $1,000, separate from the 🤖 robot's account)
+# ===========================================================================
+
+PAPER_URL = "https://paper-api.alpaca.markets"     # fixed on purpose: never the live address
+TRADE_SIZE = STAKE         # what a BUY spends on the desk's Alpaca paper account
+MIN_ORDER = 10
+_broker = {}
+
+
+def alpaca(method, path, **kw):
+    key, secret = os.getenv("ALPACA_DESK_KEY_ID", "").strip(), os.getenv("ALPACA_DESK_SECRET_KEY", "").strip()
+    r = requests.request(method, PAPER_URL + path, timeout=20,
+                         headers={"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}, **kw)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Alpaca {method} {path} → {r.status_code}: {r.text[:150]}")
+    return r.json() if r.text else None
+
+
+def broker_ready():
+    """True if the desk's paper keys are set AND belong to a paper account ('PA...'). Checked once per run."""
+    if "ok" not in _broker:
+        _broker["ok"] = False
+        if os.getenv("ALPACA_DESK_KEY_ID", "").strip():
+            try:
+                acct = alpaca("GET", "/v2/account")
+                _broker["ok"] = str(acct.get("account_number", "")).startswith("PA")
+                if not _broker["ok"]:
+                    print("  desk: NOT a paper account; refusing to trade")
+            except Exception as e:
+                print(f"  desk: Alpaca not reachable ({str(e)[:80]})")
+    return _broker["ok"]
+
+
+def alpaca_symbol(sym, market):
+    return f"{sym}/USD" if market == "crypto" else sym
+
+
+def place_buy(t):
+    """Buy TRADE_SIZE on the desk's paper account. Returns a short note for the card."""
+    if not broker_ready():
+        return "Not connected to Alpaca yet: tracked on paper only."
+    sym = alpaca_symbol(t["symbol"], t["market"])
+    try:
+        a = alpaca("GET", f"/v2/assets/{quote_plus(sym)}")
+        if not a.get("tradable"):
+            raise RuntimeError
+    except Exception:
+        return f"{sym} isn't tradable on Alpaca: tracked on paper only."
+    cash = float(alpaca("GET", "/v2/account")["cash"])
+    size = round(min(TRADE_SIZE, cash), 2)
+    if size < MIN_ORDER:
+        return f"Out of cash (${cash:,.2f} left): tracked on paper only."
+    o = alpaca("POST", "/v2/orders", json={"symbol": sym, "notional": str(size), "side": "buy", "type": "market",
+                                         "time_in_force": "gtc" if t["market"] == "crypto" else "day"})
+    t["alpaca"] = {"symbol": sym, "pos": sym.replace("/", ""), "notional": size, "order_id": o.get("id")}
+    return f"💰 **Bought ${size:,.0f}** on the desk's Alpaca paper account (${cash - size:,.0f} cash left)."
+
+
+def live_exits(desk, now):
+    """For trades held on Alpaca: sell at the stop, the target, or the time limit, using the live price."""
+    out = []
+    held = [t for t in desk["trades"] if "result" not in t and t.get("alpaca")]
+    if not held or not broker_ready():
+        return out
+    positions = {p["symbol"]: p for p in alpaca("GET", "/v2/positions")}
+    for t in held:
+        p = positions.get(t["alpaca"]["pos"])
+        if not p:
+            continue        # order not filled yet (or sold by hand)
+        px = float(p["current_price"])
+        age = (now - datetime.fromisoformat(t["opened"])).days
+        why = "stop" if px <= t["stop"] else "target" if px >= t["target"] else "time" if age >= TIME_LIMIT_DAYS else None
+        if not why:
+            continue
+        alpaca("DELETE", f"/v2/positions/{t['alpaca']['pos']}")
+        t.update(exit=px, exit_reason=why, result=float(p["unrealized_plpc"]), closed=now.isoformat(),
+                 pl=float(p["unrealized_pl"]))
+        out.append(exit_card(t))
+    return out
+
+
+def account_line():
+    if not broker_ready():
+        return None
+    a = alpaca("GET", "/v2/account")
+    eq, start = float(a["equity"]), float(a.get("last_equity") or a["equity"])
+    return eq, float(a["cash"]), eq / 1000 - 1
+
+
+def recap_card(desk, now):
+    """📊 End-of-day recap: what the desk looked at today, what it did, and the $1,000 account."""
+    today = now.date().isoformat()
+    rev = [t for t in desk["trades"] if t["opened"][:10] == today]
+    closed = [t for t in desk["trades"] if t.get("closed", "")[:10] == today]
+    by = {v: [t["symbol"] for t in rev if t["verdict"] == v] for v in ("BUY", "WAIT", "SKIP")}
+    fields = [("Reviewed today", f"**{len(rev)}** finds · 🟢 {len(by['BUY'])} BUY · 🟡 {len(by['WAIT'])} WAIT · "
+                                 f"🔴 {len(by['SKIP'])} SKIP", False)]
+    for v, icon in (("BUY", "🟢"), ("WAIT", "🟡"), ("SKIP", "🔴")):
+        if by[v]:
+            fields.append((f"{icon} {v}", ", ".join(by[v])[:1000], False))
+    if closed:
+        fields.append(("Closed today", "\n".join(f"{t['symbol']} ({t['verdict']}): {cpct(t['result'], 1)}" for t in closed), False))
+    acct = None
+    try:
+        acct = account_line()
+    except Exception:
+        pass
+    if acct:
+        eq, cash, total = acct
+        fields.append(("💰 Desk's paper account", f"**${eq:,.2f}** (started at $1,000 · {cpct(total, 1)}) · cash ${cash:,.2f}", False))
+        try:
+            pos = alpaca("GET", "/v2/positions")
+            if pos:
+                fields.append(("Holding", "\n".join(f"{p['symbol']}: ${float(p['market_value']):,.2f} "
+                                                    f"({cpct(float(p['unrealized_plpc']), 1)})" for p in pos), False))
+        except Exception:
+            pass
+    quiet = ("\n\n_No BUYs today: the skeptic's tested rule keeps the desk in cash while Bitcoin is below its "
+             "200-day average, and stock finds have no tested edge. Sitting out is a position._") if not by["BUY"] else ""
+    return card(title=f"📊 Desk daily recap · {now:%a %b %d}", description=posted_now() + quiet,
+                color=GRAY, fields=fields, footer=FOOTER)
+
+
+# ===========================================================================
 # The desk
 # ===========================================================================
 
@@ -333,8 +459,12 @@ def run(state, now, dry_run=False):
     desk.setdefault("reviewed", {})
     cards, exits = [], []
 
-    # Close finished trades
-    for t in [t for t in desk["trades"] if "result" not in t]:
+    # Close finished trades: Alpaca-held ones at the live price, the rest from daily bars
+    try:
+        exits += live_exits(desk, now)
+    except Exception as e:
+        print(f"  desk: live exit check failed ({str(e)[:80]})")
+    for t in [t for t in desk["trades"] if "result" not in t and not t.get("alpaca")]:
         try:
             if settle(t, now):
                 exits.append(exit_card(t))
@@ -364,14 +494,24 @@ def run(state, now, dry_run=False):
         except Exception as e:
             print(f"  desk: couldn't review {c['symbol']} ({type(e).__name__}: {e})")
             continue
-        cards.append(desk_card(c, news, plan, verdict, checks))
+        t = {"symbol": c["symbol"], "market": c["market"], "verdict": verdict,
+             "opened": now.isoformat(), "entry": plan["entry"], "stop": plan["stop"], "target": plan["target"]}
+        note = None
+        if verdict == "BUY" and not dry_run:
+            try:
+                note = place_buy(t)
+            except Exception as e:
+                note = f"Order failed ({str(e)[:80]}): tracked on paper only."
+        cards.append(desk_card(c, news, plan, verdict, checks, note))
         desk["reviewed"][key] = now.isoformat()
-        cost = COST[c["market"]]
-        desk["trades"].append({"symbol": c["symbol"], "market": c["market"], "verdict": verdict,
-                               "opened": now.isoformat(), "entry": plan["entry"],
-                               "stop": plan["stop"], "target": plan["target"]})
+        desk["trades"].append(t)
         print(f"  desk: {c['symbol']} → {verdict}")
     desk["inbox"] = []
+
+    # 📊 Daily recap, first run after the US close (21:00 UTC = 4pm New York in winter)
+    if now.hour >= 21 and desk.get("recap_day") != now.date().isoformat():
+        cards.append(recap_card(desk, now))
+        desk["recap_day"] = now.date().isoformat()
 
     # Monday scorecard (first run after 13:00 UTC)
     week = now.strftime("%G-W%V")

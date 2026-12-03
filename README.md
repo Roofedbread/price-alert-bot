@@ -131,6 +131,8 @@ Four rule-based "agents" (free, no AI API) review every find from the whole-mark
 4. 🤨 **Skeptic**: a checklist that tries to kill the trade (no tested edge, thin trading, chasing a big jump, red-flag news or no clear reason, a stop too far away, the whole market in a downtrend, too many open trades) → **BUY / WAIT / SKIP**.
 
 Every candidate, BUYs and SKIPs alike, is followed with $1,000 of fake money until its stop, target or 10 days, and the closes are posted. Every **Monday**, a scorecard compares BUYs with WAITs/SKIPs. If the skipped trades do as well, the skeptic's rules need work. Rules are written by Claude; ask for a "desk review" in a chat to go over the results.
+- **💰 Paper trading:** BUYs spend **$200** on the desk's own Alpaca **paper** account, which starts at $1,000, so 5 trades at most (`ALPACA_DESK_KEY_ID` / `ALPACA_DESK_SECRET_KEY`). This is separate from the 🤖 robot's account, so the two scorecards never mix. Every 30 minutes the desk sells at the live price when a position hits its stop, its target or 10 days. Coins Alpaca can't trade (it has about 28 of the top 100) are tracked on paper only. It refuses to run on a non-paper account.
+- **📊 Daily recap** after the US close (first run after 21:00 UTC): today's reviews, BUY/WAIT/SKIP, trades closed, and the $1,000 account.
 - Posts only to `DISCORD_DESK_WEBHOOK_URL` (#trade-desk). Without it, the desk still tracks everything but stays quiet.
 - Memory: the `desk` section of `market_state.json` (same cache as the scanner).
 - Google News' feed is for personal, non-commercial use. If this ever becomes a paid product, switch to a news API that allows commercial use.
