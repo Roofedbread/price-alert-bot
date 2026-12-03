@@ -128,6 +128,27 @@ def build(rows, now):
     return [header] + [symbol_card(r) for r in rows]
 
 
+# 🔑 The GitHub token cron-job.org uses to start tick.yml expires on this date. When it does, the
+# bot stops running. The daily digest reminds you each day of the final week (change this after renewing).
+TICK_TOKEN_EXPIRES = "2027-03-03"
+
+
+def token_reminder(now):
+    """A reminder card during the 7 days before the cron-job.org token expires (and after), else None."""
+    days = (datetime.fromisoformat(TICK_TOKEN_EXPIRES).date() - now.date()).days
+    if days > 7:
+        return None
+    when = "today" if days == 0 else f"in {days} day{'s' if days != 1 else ''}" if days > 0 else f"{-days} days ago"
+    verb = "expired" if days < 0 else "expires"
+    return card(title=f"🔑 Your bot's GitHub token {verb} {when} ({TICK_TOKEN_EXPIRES})",
+                description=(f"{posted_now()}\n\nWhen it expires, cron-job.org can't start the bot and all alerts stop.\n"
+                             "**Fix (5 min):** make a new fine-grained token at github.com/settings/personal-access-tokens "
+                             "(only price-alert-bot, Actions: Read and write), paste it into cron-job.org's "
+                             "`Authorization: Bearer ...` header, Test run → 204. Then ask Claude to update "
+                             "`TICK_TOKEN_EXPIRES` in digest.py."),
+                color=0xE67E22, footer="Daily reminder in the final week")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -145,6 +166,9 @@ def main():
                 log(f"{symbol}: skipped ({type(e).__name__}: {e})")
     if rows:
         send_cards(build(rows, datetime.now(timezone.utc)), args.dry_run)
+    r = token_reminder(datetime.now(timezone.utc))
+    if r:
+        send_cards([r], args.dry_run)
 
 
 if __name__ == "__main__":
