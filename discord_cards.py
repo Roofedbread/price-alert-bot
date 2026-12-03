@@ -17,12 +17,16 @@ load_dotenv(os.path.join(HERE, ".env"))
 # Signals channel if set, otherwise the price-alerts channel.
 WEBHOOK = (os.getenv("DISCORD_SIGNALS_WEBHOOK_URL", "").strip()
            or os.getenv("DISCORD_WEBHOOK_URL", "").strip())
+# #scanner channel. If it isn't set, scanner cards are NOT sent anywhere (just printed),
+# so they never end up mixed into another channel.
+SCANNER_WEBHOOK = os.getenv("DISCORD_SCANNER_WEBHOOK_URL", "").strip()
 
 # Side-stripe colors (Discord wants them as numbers)
 GREEN = 0x2ECC71
 RED = 0xE74C3C
 BLUE = 0x5865F2
 GRAY = 0x8A8F98
+PURPLE = 0x9B59B6
 
 
 def dot(x, flat=0.0005):
@@ -64,17 +68,21 @@ def card(title, description="", color=GRAY, fields=None, footer=None, timestamp=
     return e
 
 
-def send_cards(cards, dry_run=False, content=None):
-    """Send cards, 10 per message (Discord's limit). `content` is a text line above the first batch."""
+def send_cards(cards, dry_run=False, content=None, webhook=None):
+    """
+    Send cards, 10 per message (Discord's limit). `content` is a text line above the first batch.
+    `webhook` picks the channel. Default: #signals (or price alerts if #signals isn't set).
+    """
+    url = WEBHOOK if webhook is None else webhook
     for i in range(0, len(cards), 10):
         payload = {"embeds": cards[i:i + 10]}
         if content and i == 0:
             payload["content"] = content
-        if dry_run or not WEBHOOK:
+        if dry_run or not url:
             print(json.dumps(payload, indent=1, ensure_ascii=False))
             continue
         try:
-            requests.post(WEBHOOK, json=payload, timeout=10).raise_for_status()
+            requests.post(url, json=payload, timeout=10).raise_for_status()
         except requests.RequestException as e:
             # Don't print e itself: it can contain the webhook URL (a secret)
             print(f"couldn't send to Discord: {type(e).__name__}")

@@ -74,7 +74,10 @@ The file `.github/workflows/price-alerts.yml` tells GitHub to run `bot.py --once
 | Channel | What |
 |---|---|
 | Price alerts (`DISCORD_WEBHOOK_URL`) | Sudden big % moves, plus any fixed `above`/`below` levels you add in `watchlist.yaml` |
-| #signals (`DISCORD_SIGNALS_WEBHOOK_URL`) | Strategy BUY/SELL cards (including 30-day range breakouts), the Monday scorecard, the daily digest |
+| #signals (`DISCORD_SIGNALS_WEBHOOK_URL`) | Strategy BUY/SELL cards (including 30-day range breakouts, with a 📢 badge when on high volume), the Monday scorecard, the daily digest |
+| #scanner (`DISCORD_SCANNER_WEBHOOK_URL`) | High-volume breakouts that did **not** trigger a strategy signal (so nothing repeats), plus a weekly scanner scorecard showing how past breakouts turned out 10 days later. If this secret isn't set, scanner cards aren't sent anywhere. |
+
+**About the scanner:** strategy-lab's `scanner_study.py` tested 3 "unusual activity" ideas. Volume spikes and volatility squeezes were no better than a random day. Breakouts on 2×+ volume were followed by a jump up 19% of the time vs 10% normally, but only 14% in recent years, so the edge is weak and fading. The scanner cards always show those odds. `scanners.py` and `scanner_summary.json` are copied from strategy-lab.
 
 #signals uses Discord cards with a green or red side stripe, and 🟢 / 🔴 on every stat (`discord_cards.py`).
 

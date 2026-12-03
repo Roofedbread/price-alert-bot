@@ -25,8 +25,13 @@ import pandas as pd
 import yaml
 import yfinance as yf
 
-from discord_cards import BLUE, GRAY, GREEN, HERE, RED, card, cpct, dot, price, send_cards
+from discord_cards import (BLUE, GRAY, GREEN, HERE, PURPLE, RED, SCANNER_WEBHOOK, card, cpct,
+                           dot, price, send_cards)
+from scanners import breakout_with_volume
 from strategies import STRATEGIES, rsi
+
+# How long to follow each high-volume breakout before scoring it (matches the study's 10 bars)
+SCANNER_FOLLOW_DAYS = {"crypto": 10, "stocks": 14}   # 10 trading days ≈ 14 calendar days
 
 STATE_FILE = os.path.join(HERE, "signals_state.json")
 
@@ -110,13 +115,27 @@ def backtest_fields(summary, tf_name, symbol, name):
     ]
 
 
-def signal_card(sig, summary, now):
+def scanner_odds(scan):
+    """The tested odds for high-volume breakouts, as short colored text."""
+    s = scan.get("breakout_vol")
+    if not s:
+        return "no test results yet"
+    return (f"jump up {dot(s['up'] - 0.10)} **{s['up']:.0%}** vs 10% normal "
+            f"(recent years {dot(s['test_up'] - 0.10)} {s['test_up']:.0%})")
+
+
+def signal_card(sig, summary, now, scan=None):
     buy = sig["action"] == "BUY"
     fields = [("Strategy", f"{sig['strategy']}\n_{sig['timeframe']} prices_", True),
               ("Why", sig["why"], True)]
     if sig.get("paper") is not None:
         fields.append(("Paper trade result", f"**{cpct(sig['paper'], 1)}** after fees", True))
     fields += backtest_fields(summary, sig["timeframe"], sig["symbol"], sig["strategy"])
+    if sig.get("vol_ratio"):
+        # Badge: this breakout also happened on unusually high volume
+        fields.append(("📢 High-volume breakout",
+                       f"**{sig['vol_ratio']:.1f}×** normal volume · {scanner_odds(scan or {})}\n"
+                       "_tested edge is weak and faded recently_", False))
     return card(
         title=f"{'🟢 BUY' if buy else '🔴 SELL'}  {sig['symbol']}  @ {price(sig['price'])}",
         color=GREEN if buy else RED,
@@ -160,6 +179,47 @@ def scorecard_card(state, cfg, prices, now):
         footer="✅ = beating buy & hold so far · a few weeks is a small sample: luck dominates",
         timestamp=now.isoformat(),
     )
+
+
+def scanner_card(ev, scan, now):
+    """#scanner: a high-volume breakout that did NOT trigger a strategy signal."""
+    s = scan.get("breakout_vol", {})
+    fields = [
+        ("What happened", f"Closed above its 30-day high on **{ev['vol_ratio']:.1f}×** normal volume", False),
+        ("Past odds of a jump (next 10 days)",
+         f"{dot(s.get('up', 0.1) - 0.10)} **{s.get('up', 0):.0%}** vs 10% normal", True),
+        ("Recent years only",
+         f"{dot(s.get('test_up', 0.1) - 0.10)} **{s.get('test_up', 0):.0%}** vs 10% normal", True),
+        ("Past odds of a big drop", f"{dot(0.10 - s.get('down', 0.1))} **{s.get('down', 0):.0%}** vs 10% normal", True),
+        ("Verdict from testing", s.get("verdict_text", "not tested"), False),
+    ]
+    return card(
+        title=f"📢 High-volume breakout · {ev['symbol']} @ {price(ev['price'])}",
+        color=PURPLE, fields=fields,
+        footer="Unusual activity, not a prediction · I'll track what it does over the next 10 days",
+        timestamp=now.isoformat(),
+    )
+
+
+def scanner_scorecard_card(state, now):
+    """#scanner weekly: how did past high-volume breakouts actually turn out?"""
+    done = [e for e in state.get("scanner_events", []) if "result" in e]
+    waiting = sum("result" not in e for e in state.get("scanner_events", []))
+    if done:
+        avg = sum(e["result"] for e in done) / len(done)
+        ups = sum(e["result"] > 0 for e in done)
+        best = max(done, key=lambda e: e["result"])
+        worst = min(done, key=lambda e: e["result"])
+        desc = (f"**{len(done)}** breakouts finished their 10-day follow-up.\n"
+                f"Average move after: **{cpct(avg, 1)}** · went up: **{ups} of {len(done)}**\n"
+                f"Best: {best['symbol']} {cpct(best['result'], 1)} · Worst: {worst['symbol']} {cpct(worst['result'], 1)}")
+        color = GREEN if avg > 0 else RED
+    else:
+        desc = "No breakouts have finished their 10-day follow-up yet."
+        color = GRAY
+    desc += f"\n_{waiting} still being followed._"
+    return card(title="📊 Weekly scanner scorecard", description=desc, color=color,
+                footer="Live results, so a small sample · not a prediction", timestamp=now.isoformat())
 
 
 def startup_card(state, cfg, n_symbols, holding_now, now):
@@ -213,12 +273,16 @@ def load_state():
         return {}
 
 
-def load_summary():
+def load_json(name):
     try:
-        with open(os.path.join(HERE, "backtest_summary.json")) as f:
+        with open(os.path.join(HERE, name)) as f:
             return json.load(f)
     except FileNotFoundError:
         return {}
+
+
+def load_summary():
+    return load_json("backtest_summary.json")
 
 
 def preview(cfg, summary, now):
@@ -245,6 +309,7 @@ def main():
     with open(os.path.join(HERE, "signals.yaml")) as f:
         cfg = yaml.safe_load(f)
     summary = load_summary()
+    scan = load_json("scanner_summary.json")
     now = datetime.now(timezone.utc)
 
     if args.preview:
@@ -256,8 +321,11 @@ def main():
     state.setdefault("started", now.isoformat())
     for k in ("positions", "paper", "bh_start"):
         state.setdefault(k, {})
+    scanner_first = "scanner_seen" not in state   # first scanner run: note what's there, don't alert
+    state.setdefault("scanner_seen", {})           # symbol -> last daily bar we already handled
+    state.setdefault("scanner_events", [])         # every high-volume breakout, followed for 10 days
 
-    signals, holding_now, prices = [], [], {}
+    signals, holding_now, prices, scanner_cards = [], [], {}, []
     for tf_name in cfg["timeframes"]:
         for kind in ("crypto", "stocks"):
             cost = cfg["costs"][kind] / 100
@@ -297,6 +365,32 @@ def main():
                     signals.append(sig)
                     state["positions"][rk] = pos
 
+                # --- Scanner: high-volume breakout (daily bars only, as tested) ---
+                if tf_name == "daily":
+                    bar = df.index[-1].isoformat()
+                    if breakout_with_volume(df).iloc[-1] and state["scanner_seen"].get(symbol) != bar:
+                        state["scanner_seen"][symbol] = bar
+                        avg_vol = df["Volume"].rolling(20).mean().shift(1).iloc[-1]
+                        ev = {"symbol": symbol, "kind": kind, "time": now.isoformat(), "price": px,
+                              "vol_ratio": float(df["Volume"].iloc[-1] / avg_vol)}
+                        state["scanner_events"].append(ev)
+                        if not scanner_first:
+                            # Already announced in #signals as a range-breakout BUY? Then badge it there
+                            # instead of posting it twice.
+                            twin = next((s for s in signals if s["symbol"] == symbol and s["action"] == "BUY"
+                                         and s["timeframe"] == "daily" and s["strategy"] == "Range breakout"), None)
+                            if twin:
+                                twin["vol_ratio"] = ev["vol_ratio"]
+                            else:
+                                scanner_cards.append(scanner_card(ev, scan, now))
+
+    # Score scanner events whose 10-day follow-up is over (using the latest price)
+    for ev in state["scanner_events"]:
+        if "result" not in ev and ev["symbol"] in prices:
+            age = (now - datetime.fromisoformat(ev["time"])).days
+            if age >= SCANNER_FOLLOW_DAYS[ev["kind"]]:
+                ev["result"] = prices[ev["symbol"]] / ev["price"] - 1
+
     cards, content = [], None
     if first_run:
         cards.append(startup_card(state, cfg, len(prices), holding_now, now))
@@ -304,16 +398,20 @@ def main():
         n = len(signals)
         content = f"📡 **{n} new signal{'s' if n > 1 else ''}**"
         # Sells first (they close paper trades), then buys
-        cards += [signal_card(s, summary, now) for s in sorted(signals, key=lambda s: s["action"] != "SELL")]
+        cards += [signal_card(s, summary, now, scan)
+                  for s in sorted(signals, key=lambda s: s["action"] != "SELL")]
 
     last = state.get("last_scorecard")
     due = now.weekday() == 0 and (not last or (now - datetime.fromisoformat(last)).days >= 6)
     if (args.scorecard or (due and not first_run)) and prices:
         cards.append(scorecard_card(state, cfg, prices, now))
+        scanner_cards.append(scanner_scorecard_card(state, now))
         state["last_scorecard"] = now.isoformat()
 
-    log(f"{sum(s['action'] == 'BUY' for s in signals)} buys, {sum(s['action'] == 'SELL' for s in signals)} sells")
+    log(f"{sum(s['action'] == 'BUY' for s in signals)} buys, {sum(s['action'] == 'SELL' for s in signals)} sells, "
+        f"{sum(c['title'].startswith('📢') for c in scanner_cards)} scanner alerts")
     send_cards(cards, args.dry_run, content)
+    send_cards(scanner_cards, args.dry_run, webhook=SCANNER_WEBHOOK)   # #scanner only
     if not args.dry_run:
         with open(STATE_FILE, "w") as f:
             json.dump(state, f, indent=1)

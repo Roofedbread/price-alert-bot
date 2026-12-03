@@ -1,0 +1,55 @@
+{
+ "volume_spike": {
+  "name": "Volume spike (4\u00d7 normal)",
+  "verdict": "noise",
+  "verdict_text": "\u274c No better than a random day",
+  "events": 2340,
+  "big": 0.22179487179487178,
+  "up": 0.10512820512820513,
+  "down": 0.11623931623931624,
+  "horizon": "next ~1 day",
+  "test_events": 734,
+  "test_up": 0.07629427792915532,
+  "test_big": 0.16621253405994552
+ },
+ "squeeze": {
+  "name": "Volatility squeeze",
+  "verdict": "noise",
+  "verdict_text": "\u274c No better than a random day",
+  "events": 392,
+  "big": 0.16326530612244897,
+  "up": 0.07397959183673469,
+  "down": 0.10459183673469388,
+  "horizon": "next 10 days",
+  "test_events": 121,
+  "test_up": 0.05785123966942149,
+  "test_big": 0.09917355371900827
+ },
+ "breakout_vol": {
+  "name": "Breakout + high volume",
+  "verdict": "weak",
+  "verdict_text": "\ud83e\udd0f Weak / not reliable",
+  "events": 155,
+  "big": 0.3032258064516129,
+  "up": 0.1935483870967742,
+  "down": 0.08387096774193549,
+  "horizon": "next 10 days",
+  "test_events": 37,
+  "test_up": 0.13513513513513514,
+  "test_big": 0.21621621621621623
+ },
+ "breakout_novol": {
+  "name": "Breakout, normal volume (comparison)",
+  "verdict": "noise",
+  "verdict_text": "\u274c No better than a random day",
+  "events": 553,
+  "big": 0.17902350813743217,
+  "up": 0.10849909584086799,
+  "down": 0.06329113924050633,
+  "horizon": "next 10 days",
+  "test_events": 150,
+  "test_up": 0.09333333333333334,
+  "test_big": 0.14666666666666667
+ },
+ "generated": "2026-12-02"
+}
