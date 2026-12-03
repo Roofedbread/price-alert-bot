@@ -64,7 +64,9 @@ def completed_bars(df, kind, tf_name, now):
     else:
         ny = idx.tz_convert("America/New_York")      # stock days end at the 4pm New York close
         ends = (ny.normalize() + pd.Timedelta(hours=16, minutes=15)).tz_convert("UTC")
-    return df[ends <= now]
+    # Yahoo keeps revising a bar for a few minutes after it closes. Wait 10 minutes so we
+    # only ever judge final numbers (otherwise a rule can flip BUY -> SELL on a revision).
+    return df[ends + pd.Timedelta(minutes=10) <= now]
 
 
 def get_bars(symbol, kind, tf_name, now):
@@ -319,7 +321,7 @@ def main():
     state = load_state()
     first_run = not state
     state.setdefault("started", now.isoformat())
-    for k in ("positions", "paper", "bh_start"):
+    for k in ("positions", "paper", "bh_start", "last_bar"):
         state.setdefault(k, {})
     scanner_first = "scanner_seen" not in state   # first scanner run: note what's there, don't alert
     state.setdefault("scanner_seen", {})           # symbol -> last daily bar we already handled
@@ -339,7 +341,13 @@ def main():
                 prices[symbol] = px
                 state["bh_start"].setdefault(f"{tf_name}|{symbol}", px)
 
-                for key, s in cfg["strategies"].items():
+                # Judge each bar only ONCE. If the newest finished bar is the same one we
+                # already judged last run, there's nothing new, so skip the rules.
+                bar_key, newest = f"{tf_name}|{symbol}", df.index[-1].isoformat()
+                new_bar = state["last_bar"].get(bar_key) != newest
+                state["last_bar"][bar_key] = newest
+
+                for key, s in (cfg["strategies"].items() if new_bar else []):
                     pos = int(STRATEGIES[key](df, **s["params"]).iloc[-1])
                     rk = f"{tf_name}|{symbol}|{key}"
                     acct = state["paper"].setdefault(rk, {"equity": 1.0, "trades": 0, "wins": 0})
