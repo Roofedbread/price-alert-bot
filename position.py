@@ -170,20 +170,75 @@ def position_card(p):
                        + (" · live from your Coinbase (view-only)" if p.get("source") else " · fees not included"))
 
 
+# ---------------------------------------------------------------------------
+# 🚨 Drop alert: pings you once when a holding falls DROP_ALERT below what you paid
+# ---------------------------------------------------------------------------
+
+DROP_ALERT = float(os.getenv("POSITION_DROP_ALERT", "0.10"))   # 10% below your break-even price
+REARM = 0.02            # re-arms once the price recovers to within 8% (so it can warn you again)
+STATE = os.path.join(HERE, "position_state.json")
+
+
+def load_state():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def drop_check(p, state, now_price=None):
+    """Returns a 🚨 card the first time the price falls DROP_ALERT below your entry, else None."""
+    entry = p.get("entry")
+    if not entry:
+        return None
+    sym = p["symbol"].upper()
+    now_price = now_price or spot(sym)[0]
+    line = entry * (1 - DROP_ALERT)
+    s = state.setdefault(sym, {"alerted": False})
+    if now_price <= line and not s["alerted"]:
+        s["alerted"] = True
+        coins = p.get("coins") or p["invested"] / entry
+        value, paid = coins * now_price, coins * entry
+        return card(
+            title=f"🚨 {sym} is down {DROP_ALERT:.0%}+ from what you paid · {price(now_price)}",
+            description=(f"{asof(datetime.now(timezone.utc))}\n{posted_now()}\n\n"
+                         f"Your alert line was **{price(line)}** ({DROP_ALERT:.0%} below your break-even of {price(entry)})."),
+            color=0xE74C3C,
+            fields=[("Your position", f"**${value:,.2f}** (you paid ${paid:,.2f})", True),
+                    ("Gain / loss", f"{cpct(now_price / entry - 1, 1)} · **-${paid - value:,.2f}**", True)],
+            footer="The alert you asked for · the decision is yours · fires once per drop",
+        )
+    if now_price > entry * (1 - DROP_ALERT + REARM):
+        s["alerted"] = False
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
-    cards = []
+    state = load_state()
+    cards, alerts = [], []
     for p in positions():
         try:
             cards.append(position_card(p))
+            a = drop_check(p, state)
+            if a:
+                alerts.append((p["symbol"].upper(), a))
         except Exception as e:
             print(f"couldn't build {p.get('symbol')}: {type(e).__name__}")
+    # The 🚨 alert goes first, as its own message, so it stands out from the regular updates
+    for sym, a in alerts:
+        send_cards([a], dry_run=args.dry_run, webhook=COINBASE_WEBHOOK,
+                   content=f"🚨 **{sym} dropped {DROP_ALERT:.0%}+ below what you paid**")
     if cards:
         send_cards(cards, dry_run=args.dry_run, webhook=COINBASE_WEBHOOK)
     else:
         print("no positions set (MY_POSITIONS is empty)")
+    if not args.dry_run:
+        with open(STATE, "w") as f:
+            json.dump(state, f)
 
 
 if __name__ == "__main__":

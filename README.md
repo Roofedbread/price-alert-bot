@@ -110,6 +110,7 @@ Every Monday it posts a **scorecard** comparing the paper trades to buy & hold.
 Every 5 minutes (every `tick.yml` run; for now, while tracking the SOL trade), **#coinbase** (`DISCORD_COINBASE_WEBHOOK_URL`, falling back to #signals) gets a 💼 card for each of your own holdings: price, last-hour and 24-hour change, what your position is worth now, your gain or loss in % and $, and the high/low since you bought. Your holdings are private, so they live in the `MY_POSITIONS` secret (and `.env` locally), never in this public repo. Format:
 `[{"symbol": "SOL", "invested": 64, "entry": 65.10, "bought": "2026-12-03T13:30:00Z"}]`
 **Automatic from Coinbase:** set `MY_POSITIONS` to `["SOL"]` and add a **View-only** Coinbase API key (secrets `COINBASE_API_KEY_NAME` + `COINBASE_API_SECRET`; locally the git-ignored `cdp_api_key.txt`). The bot then reads your balance, cost (fees included) and buy time from Coinbase every hour. It checks the key's permissions on every run and refuses to use a key that can trade or transfer.
+**🚨 Drop alert:** if a holding falls **10% below your break-even price** (`POSITION_DROP_ALERT`, default 0.10), a red 🚨 card pings you in #coinbase. It fires once per drop and re-arms after the price recovers to within 8%. Memory: `position_state.json`, cached between runs.
 Facts only: it never says buy or sell.
 
 ## Daily market digest (`digest.py`)
