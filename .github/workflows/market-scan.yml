@@ -5,11 +5,10 @@ name: Market scan
 
 on:
   schedule:
-    # Just after each market's day has closed (+ settle time). Each day is judged only once,
-    # so the extra summer/winter run for stocks never double-posts.
-    - cron: "20 0 * * *"        # crypto day ends at midnight UTC
-    - cron: "20 20 * * 1-5"     # stocks close 4pm New York = 20:00 UTC in summer
-    - cron: "20 21 * * 1-5"     #                          = 21:00 UTC in winter
+    # Every 30 min: live surges (→ #signals). Each market's daily hits + summary post on the
+    # first run after its day closes (crypto midnight UTC, stocks 4pm New York). :15/:45 leaves
+    # 15 min after each close for the data to settle. Each day is judged only once.
+    - cron: "15,45 * * * *"
   workflow_dispatch:
 
 concurrency:
@@ -22,7 +21,7 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -43,6 +42,9 @@ jobs:
       - run: python market_scan.py
         env:
           DISCORD_SCANNER_WEBHOOK_URL: ${{ secrets.DISCORD_SCANNER_WEBHOOK_URL }}
+          DISCORD_SIGNALS_WEBHOOK_URL: ${{ secrets.DISCORD_SIGNALS_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_MENTION_USER_ID: ${{ secrets.DISCORD_MENTION_USER_ID }}
 
       - uses: actions/cache/save@v4
         if: always()

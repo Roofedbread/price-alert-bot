@@ -79,15 +79,18 @@ The file `.github/workflows/price-alerts.yml` tells GitHub to run `bot.py --once
 
 **About the scanner:** strategy-lab's `scanner_study.py` tested 3 "unusual activity" ideas. Volume spikes and volatility squeezes were no better than a random day. Breakouts on 2×+ volume were followed by a jump up 19% of the time vs 10% normally, but only 14% in recent years, so the edge is weak and fading. The scanner cards always show those odds. `scanners.py` and `scanner_summary.json` are copied from strategy-lab.
 
-## Whole-market scanner (`market_scan.py`)
-Once each market's day has closed (crypto ~00:20 UTC, stocks ~20:20/21:20 UTC on weekdays), `.github/workflows/market-scan.yml` scans the **S&P 500 + the 100 most-traded Coinbase coins** and posts to #scanner:
-- **Hits** (up to 5 cards per market, ranked by volume surge): a new **52-week high** or **30-day high** on 2×+ normal volume. Every card shows how that pattern did in testing. Tiny coins get a ⚠️ thin-trading warning.
+## Whole-market scanner (`market_scan.py` + `surges.py`)
+`.github/workflows/market-scan.yml` runs every 30 minutes (at :15 and :45) over the **S&P 500 + the 100 most-traded Coinbase coins**:
+- **⚡ Live surges → #signals** (every run): a coin up **15%+ in 24 hours**, or an S&P 500 stock up **7%+ today** (during market hours), on 2×+ normal volume. Each fired about 1–2 times a day last year. One alert per symbol per day, plus a "still climbing" alert each time it climbs another level (+30%, +45%… for coins).
+- **🔭 Crypto breakout hits → #signals**, **stock hits → #scanner** (after each market's day closes): a new **52-week high** or **30-day high** on 2×+ normal volume, up to 5 cards per market. Crypto goes to #signals because it's the only pattern that showed an edge in testing. Every card shows its tested odds. Tiny coins get a ⚠️ thin-trading warning.
 - **Daily market summary**: top 5 gainers, losers and volume surges, plus how many symbols rose or fell.
 - **How past hits turned out**: each hit is followed for 10 days, then its real result is posted. That's the honest scorecard.
 
 The 8 watchlist symbols are skipped here (signals.py covers them), so nothing repeats. `universe.py`, `scanners.py` and `market_scan_summary.json` are copied from strategy-lab (`market_study.py`).
 
 **What the testing found (5 years, ~500 stocks + 90 coins):** on S&P 500 stocks, both patterns were **no better than a random day**. On crypto, 30-day breakouts on volume were followed by bigger moves, up 19% of the time vs 10% normally, but only 13% in recent years. Survivorship bias also flatters these numbers (today's coins are the ones that survived). Treat hits as "unusual activity worth a look", not predictions.
+
+**@mentions:** if the `DISCORD_MENTION_USER_ID` secret is set (your Discord user ID), every post in every channel pings you, so you get a notification even if the channel is muted.
 
 #signals uses Discord cards with a green or red side stripe, and 🟢 / 🔴 on every stat (`discord_cards.py`).
 

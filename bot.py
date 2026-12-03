@@ -28,7 +28,7 @@ import yaml
 import yfinance as yf
 from dotenv import load_dotenv
 
-from discord_cards import asof, posted_now
+from discord_cards import asof, posted_now, with_mention
 
 current_price_time = None  # time of the price being checked right now (set in run_check)
 
@@ -157,7 +157,7 @@ def send_alert(message, price_time=None):
     if not WEBHOOK_URL:
         return
     try:
-        resp = requests.post(WEBHOOK_URL, json={"content": message}, timeout=10)
+        resp = requests.post(WEBHOOK_URL, json=with_mention({"content": message}), timeout=10)
         resp.raise_for_status()
     except requests.RequestException as e:
         # str(e) can include the URL, so don't print it (the URL is a secret).

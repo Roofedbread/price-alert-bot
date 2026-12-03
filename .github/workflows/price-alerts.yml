@@ -41,6 +41,7 @@ jobs:
         env:
           # Comes from repo Settings → Secrets and variables → Actions. Never visible in logs.
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_MENTION_USER_ID: ${{ secrets.DISCORD_MENTION_USER_ID }}
 
       # Save the bot's memory for the next run.
       - uses: actions/cache/save@v4

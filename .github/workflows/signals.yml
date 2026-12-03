@@ -46,6 +46,7 @@ jobs:
           DISCORD_SIGNALS_WEBHOOK_URL: ${{ secrets.DISCORD_SIGNALS_WEBHOOK_URL }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_SCANNER_WEBHOOK_URL: ${{ secrets.DISCORD_SCANNER_WEBHOOK_URL }}
+          DISCORD_MENTION_USER_ID: ${{ secrets.DISCORD_MENTION_USER_ID }}
 
       - uses: actions/cache/save@v4
         if: always()

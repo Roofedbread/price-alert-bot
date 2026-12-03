@@ -1,14 +1,14 @@
 """
-Whole-market scanner → #scanner.
+Whole-market scanner: S&P 500 + the 100 most-traded Coinbase coins. Runs every 30 minutes.
 
-Scans the S&P 500 + the 100 most-traded Coinbase coins once each market's day has closed:
-  - crypto: day ends at midnight UTC  → run ~00:20 UTC
-  - stocks: day ends at 4pm New York  → run ~21:20 UTC (20:20 in summer; a run at both times is harmless)
+Every run:
+  0. LIVE SURGES → #signals (surges.py): stocks up 7%+ today / coins up 15%+ in 24h, on 2× volume.
 
-Each run:
+Once each market's day has closed (crypto: midnight UTC, stocks: 4pm New York):
   1. HITS: coins/stocks that closed at a new 52-week high or 30-day high on 2×+ normal volume.
      Up to 5 cards, ranked by volume surge. Every card shows how that pattern did in testing
      (market_scan_summary.json, from strategy-lab/market_study.py).
+     Crypto hits go to #signals (the only pattern with a tested edge); stock hits go to #scanner.
   2. After the US close: a DAILY SUMMARY: top gainers, losers and volume surges in each market,
      plus how hits from ~2 weeks ago actually turned out.
 
@@ -29,8 +29,9 @@ import pandas as pd
 import yaml
 
 import scanners as sc
+import surges
 import universe as u
-from discord_cards import (GRAY, GREEN, PURPLE, RED, SCANNER_WEBHOOK, card, cpct, dot,
+from discord_cards import (GRAY, GREEN, PURPLE, RED, SCANNER_WEBHOOK, WEBHOOK, card, cpct, dot,
                            posted_now, price, send_cards, ts)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -138,7 +139,17 @@ def odds_fields(stats):
     ]
 
 
-def hit_card(row, market, end, summary):
+def due_day(market, now):
+    """The most recent day that should have closed + settled by now (cheap, no download)."""
+    if market == "crypto":
+        return ((now - pd.Timedelta(minutes=10)).date() - pd.Timedelta(days=1)).isoformat()
+    ny = pd.Timestamp(now).tz_convert("America/New_York") - pd.Timedelta(hours=16, minutes=10)
+    while ny.weekday() >= 5:
+        ny -= pd.Timedelta(days=1)
+    return ny.date().isoformat()
+
+
+def hit_card(row, market, end, summary, surged=False):
     kind = "high52_vol" if row["high52"] else "breakout_vol"
     what = ("New **52-week high**" if row["high52"] else "Closed above its **30-day high**")
     name = f" ({row['name']})" if row["name"] != row["symbol"] else ""
@@ -151,7 +162,8 @@ def hit_card(row, market, end, summary):
     ] + odds_fields(summary.get(kind, {}).get(market))
     return card(
         title=f"🔭 {LABEL[market]} · {row['symbol']}{name} @ {price(row['price'])}",
-        description=f"🕒 Price from the day that closed {ts(end)}" + thin,
+        description=f"🕒 Price from the day that closed {ts(end)}" + thin
+                    + ("\n⚡ _It also got a live surge alert during that day._" if surged else ""),
         color=PURPLE, fields=fields,
         footer="Whole-market scan · unusual activity, not a prediction · tracked for 10 days",
     )
@@ -234,9 +246,14 @@ def run_market(market, state, summary, skip, now, dry_run, force):
     hits = t[t["hit"]].sort_values("vol_ratio", ascending=False)
     print(f"  {day:%Y-%m-%d}: {len(t)} symbols, {len(hits)} hits")
 
-    cards = [hit_card(r, market, end, summary) for _, r in hits.head(MAX_HIT_CARDS).iterrows()]
+    surged_day = day.date().isoformat() if market == "crypto" else day.tz_convert("America/New_York").date().isoformat()
+    surged = {k.split(":")[1] for k, v in state.get("surges", {}).items()
+              if k.startswith(market) and v["day"] == surged_day}
+    cards = [hit_card(r, market, end, summary, r["symbol"] in surged)
+             for _, r in hits.head(MAX_HIT_CARDS).iterrows()]
     if cards:
-        send_cards(cards, dry_run=dry_run, webhook=SCANNER_WEBHOOK,
+        # Crypto breakouts (tested edge) → #signals. Stock hits (no edge in testing) → #scanner.
+        send_cards(cards, dry_run=dry_run, webhook=WEBHOOK if market == "crypto" else SCANNER_WEBHOOK,
                    content=f"🔭 **{LABEL[market]} scan:** {len(hits)} hit{'s' * (len(hits) != 1)} "
                            f"for the day that closed {ts(end)}")
 
@@ -258,13 +275,26 @@ def main():
 
     now = datetime.now(timezone.utc)
     state = load_json(STATE, {"last_day": {}, "hits": []})
+    state.setdefault("checked", {})
     summary = load_json(os.path.join(HERE, "market_scan_summary.json"), {})
     skip = watchlist() | {s.replace("-", ".") for s in watchlist()}
 
+    # 0. Live surges (every run, cheap)
+    print("Checking live surges...")
+    sp = u.sp500()
+    surges.check(state, skip, dict(zip(sp.symbol, sp.name)), now, args.dry_run)
+
+    # 1+2. Daily hits + summary, only when a new day has closed (the big download is skipped otherwise)
     markets = [args.market] if args.market else ["crypto", "stocks"]
     summaries = []
     for m in markets:
+        due = due_day(m, now)
+        if state["checked"].get(m) == due and not args.force:
+            continue
         summaries += run_market(m, state, summary, skip, now, args.dry_run, args.force)
+        # Only mark it done if the data really reached that day (Yahoo can lag); otherwise retry next run
+        if not args.force and state["last_day"].get(m, "")[:10] >= due:
+            state["checked"][m] = due
 
     # One daily summary post, after the US close (or whenever a run judged a new day).
     if summaries:

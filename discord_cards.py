@@ -22,6 +22,20 @@ WEBHOOK = (os.getenv("DISCORD_SIGNALS_WEBHOOK_URL", "").strip()
 # so they never end up mixed into another channel.
 SCANNER_WEBHOOK = os.getenv("DISCORD_SCANNER_WEBHOOK_URL", "").strip()
 
+# Your Discord user ID (a number). When set, every post @mentions you so your phone/desktop
+# notifies you even if the channel is muted. Mentions only notify from the message text,
+# not from inside a card, so it goes in the text line above the cards.
+MENTION_ID = os.getenv("DISCORD_MENTION_USER_ID", "").strip()
+
+
+def with_mention(payload):
+    """Add '<@you>' to the start of a message payload, and allow Discord to ping only you."""
+    if MENTION_ID.isdigit():
+        payload["content"] = f"<@{MENTION_ID}> " + payload.get("content", "")
+        payload["allowed_mentions"] = {"users": [MENTION_ID]}
+    return payload
+
+
 # Side-stripe colors (Discord wants them as numbers)
 GREEN = 0x2ECC71
 RED = 0xE74C3C
@@ -103,6 +117,7 @@ def send_cards(cards, dry_run=False, content=None, webhook=None):
         payload = {"embeds": cards[i:i + 10]}
         if content and i == 0:
             payload["content"] = content
+        with_mention(payload)   # every message pings you (if DISCORD_MENTION_USER_ID is set)
         if dry_run or not url:
             print(json.dumps(payload, indent=1, ensure_ascii=False))
             continue
