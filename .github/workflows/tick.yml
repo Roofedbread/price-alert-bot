@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
   # Backup alarm clock: GitHub's own timer (best-effort; may start late on a new account).
   # Several alarm clocks can call this safely: the first step skips a tick that comes
-  # within 3 minutes of another one, so the bots never run twice.
+  # that lands in a 5-minute slot that already had one, so the bots never run twice.
   schedule:
     - cron: "2-59/5 * * * *"
 
@@ -30,16 +30,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Skip if another alarm clock already ticked
+      - name: Skip if this 5-minute slot already had a tick
         id: guard
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PREV=$(gh run list --repo "${{ github.repository }}" --workflow tick.yml --limit 5 \
-                 --json databaseId,createdAt -q '[.[] | select(.databaseId != ${{ github.run_id }})][0].createdAt')
-          AGE=$(( $(date +%s) - $(date -d "${PREV:-1970-01-01T00:00:00Z}" +%s) ))
-          echo "previous tick ${AGE}s ago"
-          if [ "$AGE" -lt 180 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "duplicate tick, skipping"; fi
+          # Slots are :02-:06, :07-:11, ... The FIRST tick in a slot runs the bots; later ones skip.
+          slot() { echo $(( ($(date -d "$1" +%s) - 120) / 300 )); }
+          RUNS=$(gh run list --repo "${{ github.repository }}" --workflow tick.yml --limit 10 \
+                 --json databaseId,createdAt -q '.[] | "\(.databaseId) \(.createdAt)"')
+          ME=$(echo "$RUNS" | awk -v id=${{ github.run_id }} '$1==id {print $2}')
+          ME=${ME:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
+          MYSLOT=$(slot "$ME")
+          while read -r ID WHEN; do
+            [ -z "$ID" ] || [ "$ID" = "${{ github.run_id }}" ] && continue
+            if [[ "$WHEN" < "$ME" ]] && [ "$(slot "$WHEN")" = "$MYSLOT" ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"; echo "slot already ticked at $WHEN, skipping"; exit 0
+            fi
+          done <<< "$RUNS"
+          echo "first tick in this slot ($ME)"
 
       - name: Start whatever is due
         if: steps.guard.outputs.skip != 'true'
