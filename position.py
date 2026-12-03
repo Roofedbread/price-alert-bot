@@ -1,5 +1,5 @@
 """
-Position update every 15 min → #coinbase: how YOUR holdings are doing.
+Position update every 5 min → #coinbase: how YOUR holdings are doing.
 
 Your positions are private, so they are NOT stored in this (public) repo. They come from the
 MY_POSITIONS secret / .env value, as JSON. Two ways:
@@ -166,7 +166,7 @@ def position_card(p):
 
     return card(title=f"💼 Your {sym} · {price(now_price)}",
                 description=f"{asof(when)}\n{posted_now()}", color=color, fields=fields,
-                footer=f"Position update every 15 min · facts only, not advice"
+                footer=f"Position update every 5 min · facts only, not advice"
                        + (" · live from your Coinbase (view-only)" if p.get("source") else " · fees not included"))
 
 

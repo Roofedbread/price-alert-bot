@@ -1,4 +1,4 @@
-# Update on your own holdings → #coinbase, every 15 min (started by tick.yml at :02/:17/:32/:47).
+# Update on your own holdings → #coinbase, every 5 min (started by every tick).
 # Your positions live in the MY_POSITIONS secret (never in this public repo).
 
 name: Position update
