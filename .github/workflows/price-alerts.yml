@@ -4,8 +4,8 @@
 name: Price alerts
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"   # every 5 minutes (GitHub often runs it a few minutes late; that's normal)
+  # Started by tick.yml (which cron-job.org starts every 5 min), not GitHub's own timer:
+  # GitHub's timer is best-effort and was slow to start. One trigger only = no duplicate alerts.
   workflow_dispatch:         # adds the "Run workflow" button
 
 # Never run two checks at the same time (they'd both send the same alert).

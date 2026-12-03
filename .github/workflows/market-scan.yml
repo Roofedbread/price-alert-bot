@@ -4,11 +4,8 @@
 name: Market scan
 
 on:
-  schedule:
-    # Every 30 min: live surges (→ #signals). Each market's daily hits + summary post on the
-    # first run after its day closes (crypto midnight UTC, stocks 4pm New York). :15/:45 leaves
-    # 15 min after each close for the data to settle. Each day is judged only once.
-    - cron: "15,45 * * * *"
+  # Started by tick.yml (which cron-job.org starts every 5 min), not GitHub's own timer:
+  # GitHub's timer is best-effort and was slow to start. One trigger only = no duplicate alerts.
   workflow_dispatch:
 
 concurrency:

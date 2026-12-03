@@ -1,0 +1,45 @@
+# The bot's clock. An outside free service (cron-job.org) starts this workflow every 5 minutes,
+# at :02, :07, :12, ... :57 UTC. It then starts whichever bots are due. We use this because
+# GitHub's own "schedule" timer is best-effort: on new accounts it can take hours to start,
+# and it often runs late or skips runs when GitHub is busy.
+#
+# cron-job.org calls (POST, with a GitHub token that can only run workflows on this repo):
+#   https://api.github.com/repos/Roofedbread/price-alert-bot/actions/workflows/tick.yml/dispatches
+#   body: {"ref":"main"}
+
+name: Tick
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: tick
+  cancel-in-progress: false
+
+permissions:
+  actions: write     # lets it start the other workflows
+  contents: read
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Start whatever is due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          M=$((10#$(date -u +%M))); H=$((10#$(date -u +%H)))
+          # due TARGET_MINUTE -> true if this tick is the one for that minute (allows ~4 min of lateness)
+          due() { [ $(( (M - $1 + 60) % 60 )) -lt 5 ]; }
+          run() { echo "starting $1"; gh workflow run "$1" --repo "$REPO" --ref main; }
+
+          run price-alerts.yml                                   # every 5 minutes
+          if due 12 || due 42; then
+            run signals.yml                                      # ~12 min after hourly bars close
+            run market-scan.yml                                  # live surges + daily scans
+          fi
+          if [ "$H" -eq 13 ] && due 2; then run digest.yml; fi   # daily digest, 13:02 UTC
+          if [ "$(date -u +%d)" = "01" ] && [ "$H" -eq 12 ] && due 17; then run keepalive.yml; fi
+          echo "tick at $(date -u +%H:%M) UTC done"

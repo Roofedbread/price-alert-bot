@@ -4,8 +4,8 @@
 name: Daily digest
 
 on:
-  schedule:
-    - cron: "0 13 * * *"   # 13:00 UTC = 8am New York (winter) / 5am California, before US markets open
+  # Started by tick.yml (which cron-job.org starts every 5 min), not GitHub's own timer:
+  # GitHub's timer is best-effort and was slow to start. One trigger only = no duplicate alerts.
   workflow_dispatch:
 
 permissions:

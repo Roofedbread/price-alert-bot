@@ -4,13 +4,8 @@
 name: Strategy signals
 
 on:
-  schedule:
-    # Twice an hour, each just after a batch of price bars has closed AND settled (10 min):
-    #   :12 -> crypto hourly bars (close on the hour) + daily bars (crypto midnight UTC, stocks 4pm NY)
-    #   :42 -> stock hourly bars (close at :30, e.g. 10:30, 11:30)
-    # So every signal posts ~12 minutes after its bar closes. Running more often wouldn't help:
-    # the rules only change when a bar closes. Each bar is judged once, so no duplicates.
-    - cron: "12,42 * * * *"
+  # Started by tick.yml (which cron-job.org starts every 5 min), not GitHub's own timer:
+  # GitHub's timer is best-effort and was slow to start. One trigger only = no duplicate alerts.
   workflow_dispatch:
 
 concurrency:
