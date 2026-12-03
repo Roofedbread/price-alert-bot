@@ -111,14 +111,14 @@ def save_state(state):
 # Cards
 # ---------------------------------------------------------------------------
 
-def trade_card(side, sym, kind, close, bar_time, flipped, flip_close, held=None):
+def trade_card(side, sym, kind, close, bar_time, flipped, flip_close, held=None, market_open=True):
     flip_end = int(bar_end(flipped, kind, "daily").timestamp())
     when = "on the latest daily close" if flipped == bar_time else f"on <t:{flip_end}:D> (the rule has said so since then)"
     if side == "buy":
         why = (f"closed at {price(flip_close)} {when}, above its highest high of the previous 30 days "
                f"(breakout). Latest close: {price(close)}")
         what = (f"Bought **${SLICE:,.0f}** of fake {sym}"
-                + (" · fills at the next market open" if kind == "stocks" else ""))
+                + (" · fills at the next market open" if kind == "stocks" and not market_open else ""))
         color = GREEN
     else:
         why = (f"closed at {price(flip_close)} {when}, below its lowest low of the previous 30 days "
@@ -177,6 +177,7 @@ def main():
     acct = check_paper_account()
     held = {p["symbol"]: p for p in alpaca("GET", "/v2/positions")}
     pending = {o["symbol"] for o in alpaca("GET", "/v2/orders", params={"status": "open"})}
+    market_open = alpaca("GET", "/v2/clock")["is_open"]
     log(f"paper account OK · equity ${float(acct['equity']):,.2f} · holding {sorted(held) or 'nothing'}")
 
     cards, prices = [], {}
@@ -202,10 +203,12 @@ def main():
                 alpaca("POST", "/v2/orders", json={
                     "symbol": order_sym, "notional": str(SLICE), "side": "buy", "type": "market",
                     "time_in_force": "gtc" if kind == "crypto" else "day"})
-                cards.append(trade_card("buy", sym, kind, close, bar_time, flipped, flip_close))
+                cards.append(trade_card("buy", sym, kind, close, bar_time, flipped, flip_close, market_open=market_open))
+                log(f"  → BOUGHT ${SLICE:,} of {sym}")
             else:
                 alpaca("DELETE", f"/v2/positions/{pos_sym}")
                 cards.append(trade_card("sell", sym, kind, close, bar_time, flipped, flip_close, held[pos_sym]))
+                log(f"  → SOLD all {sym}")
         except Exception as e:
             log(f"{sym}: order failed ({e})")
 
