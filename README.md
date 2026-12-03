@@ -70,6 +70,14 @@ The file `.github/workflows/price-alerts.yml` tells GitHub to run `bot.py --once
 - **60-day rule:** GitHub pauses schedules in public repos after 60 days with no new commits. It emails you first. Any small commit (like a watchlist tweak) resets the clock.
 - **Don't run it on your Mac at the same time**, or you'll get every alert twice.
 
+## Which channel gets what (no overlap)
+| Channel | What |
+|---|---|
+| Price alerts (`DISCORD_WEBHOOK_URL`) | Sudden big % moves, plus any fixed `above`/`below` levels you add in `watchlist.yaml` |
+| #signals (`DISCORD_SIGNALS_WEBHOOK_URL`) | Strategy BUY/SELL cards (including 30-day range breakouts), the Monday scorecard, the daily digest |
+
+#signals uses Discord cards with a green or red side stripe, and 🟢 / 🔴 on every stat (`discord_cards.py`).
+
 ## Strategy signals (`signals.py`)
 Every hour, a second workflow (`.github/workflows/signals.yml`) checks 3 strategy rules (range breakout, moving-average cross, RSI dip-buying) on daily and hourly prices for each symbol in `signals.yaml`. When a rule flips to BUY or SELL, it posts to Discord with:
 - **why** it fired (e.g. "closed above its 30-bar high"),

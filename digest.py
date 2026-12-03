@@ -20,7 +20,8 @@ import pandas as pd
 import yaml
 import yfinance as yf
 
-from signals import HERE, fmt, log, send
+from discord_cards import BLUE, HERE, card, cpct, dot, price, send_cards, stripe
+from signals import log
 
 
 def history(symbol, kind):
@@ -68,46 +69,49 @@ def facts(symbol, kind):
 
 
 def money(v):
-    return "n/a" if v is None else f"${v:,.0f}"
+    """$1,000 → value now, with 🟢 if it grew and 🔴 if it shrank."""
+    return "⚪ n/a" if v is None else f"{dot(v / 1000 - 1)} ${v:,.0f}"
+
+
+def symbol_card(r):
+    """One card per symbol. Stripe: green if up today, red if down."""
+    above = r["vs_ma200"] >= 0
+    lines = [
+        f"**Today:** {cpct(r['chg_1d'], 1)}",
+        f"**vs 200-day average:** {cpct(r['vs_ma200'])}  _({'above' if above else 'below'} its long-term trend)_",
+        f"**From 52-week high:** {cpct(r['from_high'])}",
+        f"**Daily swing:** 〰️ {r['swing']:.1%}  _(typical daily move)_",
+        f"**$1,000 invested:** 1y {money(r['v1'])} · 3y {money(r['v3'])} · 5y {money(r['v5'])}",
+    ]
+    return card(title=f"{r['symbol']}  ·  {price(r['price'])}", description="\n".join(lines),
+                color=stripe(r["chg_1d"]))
 
 
 def build(rows, now):
-    lines = [f"☀️ **Daily market digest** · {now:%a %b %d} · _data, not picks_"]
-
-    # Table 1: today's snapshot (code block = lined-up columns in Discord)
-    t = ["SYMBOL        PRICE     1D   vs 200-DAY   FROM 52W HIGH  DAILY SWING"]
-    for r in rows:
-        trend = f"{'▲' if r['vs_ma200'] >= 0 else '▼'} {r['vs_ma200']:+.0%}"
-        t.append(f"{r['symbol']:<6} {fmt(r['price']):>12} {r['chg_1d']:>+6.1%}   {trend:>8}   "
-                 f"{r['from_high']:>+11.0%}   {r['swing']:>9.1%}")
-    lines.append("```\n" + "\n".join(t) + "\n```")
-
-    # Table 2: buy & hold reality check
-    t = ["$1,000 invested...   1 yr ago   3 yrs ago   5 yrs ago"]
-    for r in rows:
-        t.append(f"{r['symbol']:<18} {money(r['v1']):>10} {money(r['v3']):>11} {money(r['v5']):>11}")
-    lines.append("```\n" + "\n".join(t) + "\n```")
-
     # Plain facts worth noticing (no opinions)
     notes = []
     best = max(rows, key=lambda r: r["chg_1d"])
     worst = min(rows, key=lambda r: r["chg_1d"])
-    notes.append(f"Biggest 1-day move up: **{best['symbol']}** {best['chg_1d']:+.1%}. "
-                 f"Down: **{worst['symbol']}** {worst['chg_1d']:+.1%}")
+    notes.append(f"Biggest move up: **{best['symbol']}** {cpct(best['chg_1d'], 1)}")
+    notes.append(f"Biggest move down: **{worst['symbol']}** {cpct(worst['chg_1d'], 1)}")
     for r in rows:
         if r["crossed_ma200"]:
             side = "above" if r["vs_ma200"] >= 0 else "below"
-            notes.append(f"**{r['symbol']}** crossed {side} its 200-day average")
+            notes.append(f"{'🟢' if side == 'above' else '🔴'} **{r['symbol']}** crossed {side} its 200-day average")
         if r["new_high"]:
-            notes.append(f"**{r['symbol']}** is at a 52-week high")
+            notes.append(f"🟢 **{r['symbol']}** is at a 52-week high")
         if r["new_low"]:
-            notes.append(f"**{r['symbol']}** is at a 52-week low")
-    lines.append("**Worth noticing:**\n" + "\n".join(f"• {n}" for n in notes))
+            notes.append(f"🔴 **{r['symbol']}** is at a 52-week low")
+    up = sum(dot(r["chg_1d"]) == "🟢" for r in rows)
 
-    lines.append("_vs 200-day = price vs its 200-day average (a common long-term trend gauge). "
-                 "Daily swing = typical daily move over the last 30 days: higher means a bumpier ride. "
-                 "Past performance doesn't predict the future._")
-    return lines
+    header = card(
+        title=f"☀️ Daily market digest · {now:%a %b %d}",
+        description=(f"**{up} of {len(rows)}** symbols up today.\n\n**Worth noticing**\n"
+                     + "\n".join(notes)),
+        color=BLUE,
+        footer=("Data, not picks · 🟢 positive / 🔴 negative · past performance doesn't predict the future"),
+    )
+    return [header] + [symbol_card(r) for r in rows]
 
 
 def main():
@@ -126,7 +130,7 @@ def main():
             except Exception as e:
                 log(f"{symbol}: skipped ({type(e).__name__}: {e})")
     if rows:
-        send(build(rows, datetime.now(timezone.utc)), args.dry_run)
+        send_cards(build(rows, datetime.now(timezone.utc)), args.dry_run)
 
 
 if __name__ == "__main__":

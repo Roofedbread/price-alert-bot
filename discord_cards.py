@@ -1,0 +1,80 @@
+"""
+Helpers for sending nicely formatted Discord "embeds" (cards with a colored side stripe).
+Used by signals.py and digest.py so everything in #signals looks consistent.
+
+Colors inside the text use 🟢 / 🔴 emojis, because Discord can't color regular text and
+emojis look the same on desktop and phone.
+"""
+
+import json
+import os
+
+import requests
+from dotenv import load_dotenv
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(HERE, ".env"))
+# Signals channel if set, otherwise the price-alerts channel.
+WEBHOOK = (os.getenv("DISCORD_SIGNALS_WEBHOOK_URL", "").strip()
+           or os.getenv("DISCORD_WEBHOOK_URL", "").strip())
+
+# Side-stripe colors (Discord wants them as numbers)
+GREEN = 0x2ECC71
+RED = 0xE74C3C
+BLUE = 0x5865F2
+GRAY = 0x8A8F98
+
+
+def dot(x, flat=0.0005):
+    """🟢 for positive, 🔴 for negative, ⚪ for (almost) zero or unknown."""
+    if x is None or x != x:
+        return "⚪"
+    if abs(x) < flat:
+        return "⚪"
+    return "🟢" if x > 0 else "🔴"
+
+
+def cpct(x, decimals=0):
+    """A colored, signed percentage: '🟢 +12%' / '🔴 -3.4%'."""
+    if x is None or x != x:
+        return "⚪ n/a"
+    if dot(x) == "⚪":
+        return f"⚪ {0:.{decimals}%}"  # avoid a confusing "-0.0%"
+    return f"{dot(x)} {x:+.{decimals}%}"
+
+
+def stripe(x):
+    """Side-stripe color matching dot(): green up, red down, gray flat."""
+    return {"🟢": GREEN, "🔴": RED}.get(dot(x), GRAY)
+
+
+def price(p):
+    return f"${p:,.2f}" if p >= 1 else f"${p:.6f}"
+
+
+def card(title, description="", color=GRAY, fields=None, footer=None, timestamp=None):
+    e = {"title": title[:256], "description": description[:4096], "color": color}
+    if fields:
+        e["fields"] = [{"name": n[:256], "value": (v or "–")[:1024], "inline": inline}
+                       for n, v, inline in fields][:25]
+    if footer:
+        e["footer"] = {"text": footer[:2048]}
+    if timestamp:
+        e["timestamp"] = timestamp
+    return e
+
+
+def send_cards(cards, dry_run=False, content=None):
+    """Send cards, 10 per message (Discord's limit). `content` is a text line above the first batch."""
+    for i in range(0, len(cards), 10):
+        payload = {"embeds": cards[i:i + 10]}
+        if content and i == 0:
+            payload["content"] = content
+        if dry_run or not WEBHOOK:
+            print(json.dumps(payload, indent=1, ensure_ascii=False))
+            continue
+        try:
+            requests.post(WEBHOOK, json=payload, timeout=10).raise_for_status()
+        except requests.RequestException as e:
+            # Don't print e itself: it can contain the webhook URL (a secret)
+            print(f"couldn't send to Discord: {type(e).__name__}")

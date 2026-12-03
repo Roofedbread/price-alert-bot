@@ -15,6 +15,11 @@
 # alerts a week, not dozens a day. Lower = more alerts, higher = fewer.
 #
 # Lines starting with # are comments and are ignored.
+#
+# WHICH CHANNEL GETS WHAT (no overlap):
+#   This file -> price-alerts channel: sudden big % moves + any fixed levels you add.
+#   #signals  -> strategy signals (incl. 30-day range breakouts), scorecard, daily digest.
+#   range_days is left off here on purpose, because #signals already covers range breakouts.
 # ============================================================
 
 check_every_minutes: 5   # how often to check when running on your Mac (the cloud uses its own schedule)
@@ -24,26 +29,22 @@ cooldown_minutes: 60     # after a "% move" alert, stay quiet this long for that
 crypto:
   - symbol: BTC
     name: Bitcoin
-    range_days: 30
     move_percent: 2       # typical 1h move 0.29%, big 1.17%
     move_window_minutes: 60
 
   - symbol: ETH
     name: Ethereum
-    range_days: 30
     move_percent: 2.5     # typical 0.31%, big 1.21%
     move_window_minutes: 60
 
   - symbol: SOL
     name: Solana
-    range_days: 30
     move_percent: 3       # typical 0.34%, big 1.46%
     move_window_minutes: 60
 
   # --- Meme coins (very volatile: higher thresholds) ---
   - symbol: DOGE
     name: Dogecoin
-    range_days: 30
     move_percent: 3       # typical 0.35%, big 1.40%
     move_window_minutes: 60
 
@@ -54,24 +55,20 @@ crypto:
 stocks:
   - symbol: SPY
     name: S&P 500 ETF
-    range_days: 30
     move_percent: 1.5     # typical 1h move 0.18%, big 1.01%
     move_window_minutes: 60
 
   - symbol: QQQ
     name: Nasdaq 100 ETF
-    range_days: 30
     move_percent: 2.5     # typical 0.32%, big 1.89%
     move_window_minutes: 60
 
   - symbol: TSLA
     name: Tesla
-    range_days: 30
     move_percent: 3.5     # typical 0.34%, big 2.98%
     move_window_minutes: 60
 
   - symbol: NVDA
     name: Nvidia
-    range_days: 30
     move_percent: 4.5     # typical 0.71%, big 4.02%
     move_window_minutes: 60
