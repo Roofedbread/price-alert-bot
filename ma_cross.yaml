@@ -1,0 +1,19 @@
+# ============================================================
+# 📈 Moving-average crossover: settings for the trading desk's MA scout (ma_scout.py)
+#
+# After each daily close, the scout checks each symbol for a REAL crossover between
+# the last two completed trading days:
+#   fast average goes from at/below the slow one to ABOVE it  → "golden cross" → sent to the desk
+#   fast average goes from at/above the slow one to BELOW it  → "death cross"  → the desk sells
+#                                                               any MA shares it holds
+# The desk's skeptic can veto a golden cross (SKIP), like any other find.
+# Fake money only: trades go on the desk's Alpaca PAPER account.
+#
+# Change these, commit and push, and the next run uses them. No code changes needed.
+# ============================================================
+
+symbols: [AAPL]    # US stocks, Yahoo spelling (BRK-B, not BRK.B)
+fast_ma: 20        # the "fast" average, in trading days (reacts quickly)
+slow_ma: 50        # the "slow" average, in trading days (the bigger trend)
+trade_size: 1      # shares to buy on a golden cross (and sell on a death cross)
+lookback_days: 100 # trading days of history to download (must be more than slow_ma + 1)

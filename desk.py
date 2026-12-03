@@ -2,6 +2,7 @@
 🗂️ The trading desk: four "agents" (rule-based, free) that review every unusual-volume find.
 
   🔭 1. Volume scout   = market_scan.py + surges.py (already running). They drop finds in the desk's inbox.
+         + 📈 MA scout = ma_scout.py: moving-average golden crosses (settings in ma_cross.yaml).
   📰 2. News reporter  = pulls the latest headlines and tags the likely reason (earnings, listing, hack...).
   📐 3. Trade planner  = sets entry, stop-loss, target and a time limit from the coin/stock's own volatility.
   🤨 4. Skeptic        = tries to kill the trade with a checklist, then says BUY, WAIT or SKIP.
@@ -161,7 +162,9 @@ def skeptic(c, news, plan, open_buys, mood):
     checks = []
     m = c["market"]
     # 1. Has this kind of move ever worked in testing?
-    if m == "crypto":
+    if c.get("edge"):
+        checks.append(tuple(c["edge"]))        # the MA scout's live backtest of its own settings
+    elif m == "crypto":
         checks.append((True, "Pattern has a (weak) tested edge: crypto breakouts on volume jumped 19% of the time vs 10% normally"))
     else:
         checks.append((False, "Pattern tested **no better than random** on S&P 500 stocks (5-year study)"))
@@ -231,7 +234,11 @@ def desk_card(c, news, plan, verdict, checks, note=None):
              + f" · _{h[1]}, <t:{int(h[0].timestamp())}:R>_" for h in news["news"][:4]]
     why = ", ".join(l for l, _ in news["catalysts"]) or "no clear reason in the headlines"
     icon = {True: "✅", False: "❌", None: "⚠️"}
-    action = {"BUY": f"Desk buys **${STAKE:,}** (fake) now.",
+    ma = c.get("strategy") == "ma_cross"
+    buy = f"{c['shares']} share{'s' * (c['shares'] > 1)}" if ma else f"${STAKE:,}"
+    exits = (f"exit on the next death cross (or the stop)" if ma
+             else f"target {price(plan['target'])} ({cpct(2 * plan['risk_pct'], 0)}) · max {TIME_LIMIT_DAYS} days")
+    action = {"BUY": f"Desk buys **{buy}** (fake) now.",
               "WAIT": "Desk holds off. Tracked anyway, to learn whether waiting was right.",
               "SKIP": "Desk passes. Tracked anyway, to learn whether skipping was right."}[verdict]
     return card(
@@ -242,7 +249,7 @@ def desk_card(c, news, plan, verdict, checks, note=None):
         color=color,
         fields=[
             ("📐 Planner", f"Entry {price(plan['entry'])} · stop {price(plan['stop'])} ({cpct(-plan['risk_pct'], 0)}) · "
-                          f"target {price(plan['target'])} ({cpct(2 * plan['risk_pct'], 0)}) · max {TIME_LIMIT_DAYS} days", False),
+                          f"{exits}", False),
             ("🤨 Skeptic", "\n".join(f"{icon[ok]} {t}" for ok, t in checks), False),
             ("Verdict", f"**{label}** · {action}" + (f"\n{note}" if note else ""), False),
         ],
@@ -251,14 +258,17 @@ def desk_card(c, news, plan, verdict, checks, note=None):
 
 def exit_card(t):
     r = t["result"]
-    label = {"stop": "🛑 hit its stop", "target": "🎯 hit its target", "time": "⏰ ran out of time"}[t["exit_reason"]]
+    label = {"stop": "🛑 hit its stop", "target": "🎯 hit its target", "time": "⏰ ran out of time",
+             "death_cross": "📉 closed on a death cross"}[t["exit_reason"]]
     tag = "the desk's BUY" if t["verdict"] == "BUY" else f"a trade the desk said {t['verdict']} to (tracked for learning)"
     return card(title=f"🗂️ {t['symbol']} {label} · {cpct(r, 1)}",
                 description=(f"{posted_now()}\n\nThis was {tag}, opened {ts(datetime.fromisoformat(t['opened']))} "
                              f"at {price(t['entry'])}, closed at {price(t['exit'])} (fees included)."
                              + (f" 💰 On the desk's Alpaca paper account: **{'+' if t['pl'] >= 0 else '-'}${abs(t['pl']):,.2f}**."
                                 if t.get("pl") is not None else
-                                f" On ${STAKE:,} fake: **{'+' if r >= 0 else '-'}${abs(r) * STAKE:,.2f}**." if t["verdict"] == "BUY" else "")),
+                                (f" On {t['shares']} share(s) fake: **{'+' if r >= 0 else '-'}${abs(r) * t['entry'] * t['shares']:,.2f}**."
+                                 if t.get("shares") else
+                                 f" On ${STAKE:,} fake: **{'+' if r >= 0 else '-'}${abs(r) * STAKE:,.2f}**.") if t["verdict"] == "BUY" else "")),
                 color=GREEN if r > 0 else RED, footer=FOOTER)
 
 
@@ -303,6 +313,8 @@ def settle(t, now):
     for day, bar in after.iterrows():
         if bar["Low"] <= t["stop"]:
             t["exit"], t["exit_reason"] = t["stop"], "stop"
+        elif t.get("strategy") == "ma_cross":
+            continue        # MA trades have no target or time limit: they exit on the death cross
         elif bar["High"] >= t["target"]:
             t["exit"], t["exit_reason"] = t["target"], "target"
         elif (day.to_pydatetime() - opened).days >= TIME_LIMIT_DAYS:
@@ -366,6 +378,14 @@ def place_buy(t):
     except Exception:
         return f"{sym} isn't tradable on Alpaca: tracked on paper only."
     cash = float(alpaca("GET", "/v2/account")["cash"])
+    if t.get("shares"):                # MA trades buy whole shares (ma_cross.yaml trade_size)
+        cost = t["shares"] * t["entry"]
+        if cost * 1.02 > cash:
+            return f"Not enough cash for {t['shares']} share(s) (${cost:,.0f} needed, ${cash:,.2f} left): tracked on paper only."
+        o = alpaca("POST", "/v2/orders", json={"symbol": sym, "qty": str(t["shares"]), "side": "buy",
+                                             "type": "market", "time_in_force": "day"})
+        t["alpaca"] = {"symbol": sym, "pos": sym, "shares": t["shares"], "order_id": o.get("id")}
+        return f"💰 **Bought {t['shares']} share(s)** (about ${cost:,.0f}) on the desk's Alpaca paper account."
     size = round(min(TRADE_SIZE, cash), 2)
     if size < MIN_ORDER:
         return f"Out of cash (${cash:,.2f} left): tracked on paper only."
@@ -388,13 +408,48 @@ def live_exits(desk, now):
             continue        # order not filled yet (or sold by hand)
         px = float(p["current_price"])
         age = (now - datetime.fromisoformat(t["opened"])).days
-        why = "stop" if px <= t["stop"] else "target" if px >= t["target"] else "time" if age >= TIME_LIMIT_DAYS else None
+        if t.get("strategy") == "ma_cross":
+            why = "stop" if px <= t["stop"] else None     # otherwise it waits for the death cross
+        else:
+            why = "stop" if px <= t["stop"] else "target" if px >= t["target"] else "time" if age >= TIME_LIMIT_DAYS else None
         if not why:
             continue
-        alpaca("DELETE", f"/v2/positions/{t['alpaca']['pos']}")
+        sell(t)
         t.update(exit=px, exit_reason=why, result=float(p["unrealized_plpc"]), closed=now.isoformat(),
                  pl=float(p["unrealized_pl"]))
         out.append(exit_card(t))
+    return out
+
+
+def sell(t):
+    """Sell what this trade bought: MA trades only their own shares (never short), others the whole position."""
+    a = t["alpaca"]
+    alpaca("DELETE", f"/v2/positions/{a['pos']}", params={"qty": str(a["shares"])} if a.get("shares") else None)
+
+
+def close_ma(desk_state, sym, px, now, qty, dry_run, why):
+    """Death cross: close every open MA trade in this symbol. Returns exit cards."""
+    out = []
+    for t in desk_state.get("trades", []):
+        if t.get("strategy") != "ma_cross" or t["symbol"] != sym or "result" in t:
+            continue
+        pl = None
+        if t.get("alpaca") and not dry_run and broker_ready():
+            try:
+                p = alpaca("GET", f"/v2/positions/{sym}")
+                held = int(float(p["qty"]))
+                if held >= t["alpaca"]["shares"]:
+                    px = float(p["current_price"])
+                    pl = (px - float(p["avg_entry_price"])) * t["alpaca"]["shares"]
+                    sell(t)
+            except Exception as e:
+                print(f"  desk: couldn't sell {sym} on the death cross ({str(e)[:80]})")
+        t.update(exit=px, exit_reason="death_cross", closed=now.isoformat(),
+                 result=px * (1 - COST["stocks"]) / (t["entry"] * (1 + COST["stocks"])) - 1)
+        if pl is not None:
+            t["pl"] = pl
+        out.append(exit_card(t))
+        print(f"  desk: {sym} MA trade closed on {why}")
     return out
 
 
@@ -411,7 +466,8 @@ def recap_card(desk, now):
     today = now.date().isoformat()
     rev = [t for t in desk["trades"] if t["opened"][:10] == today]
     closed = [t for t in desk["trades"] if t.get("closed", "")[:10] == today]
-    by = {v: [t["symbol"] for t in rev if t["verdict"] == v] for v in ("BUY", "WAIT", "SKIP")}
+    by = {v: [t["symbol"] + (" (📈 MA)" if t.get("strategy") == "ma_cross" else "") for t in rev if t["verdict"] == v]
+          for v in ("BUY", "WAIT", "SKIP")}
     fields = [("Reviewed today", f"**{len(rev)}** finds · 🟢 {len(by['BUY'])} BUY · 🟡 {len(by['WAIT'])} WAIT · "
                                  f"🔴 {len(by['SKIP'])} SKIP", False)]
     for v, icon in (("BUY", "🟢"), ("WAIT", "🟡"), ("SKIP", "🔴")):
@@ -475,7 +531,7 @@ def run(state, now, dry_run=False):
     moods = {}
     seen_now = set()
     for c in desk["inbox"]:
-        key = f"{c['market']}:{c['symbol']}"
+        key = f"{c['market']}:{c['symbol']}" + (f":{c['strategy']}" if c.get("strategy") else "")
         last = desk["reviewed"].get(key)
         if key in seen_now or (last and now - datetime.fromisoformat(last) < timedelta(days=REVIEW_COOLDOWN_DAYS)):
             continue
@@ -496,6 +552,8 @@ def run(state, now, dry_run=False):
             continue
         t = {"symbol": c["symbol"], "market": c["market"], "verdict": verdict,
              "opened": now.isoformat(), "entry": plan["entry"], "stop": plan["stop"], "target": plan["target"]}
+        if c.get("strategy"):
+            t.update(strategy=c["strategy"], shares=c.get("shares"))
         note = None
         if verdict == "BUY" and not dry_run:
             try:

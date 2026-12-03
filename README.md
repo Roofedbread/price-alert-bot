@@ -138,6 +138,21 @@ Every candidate, BUYs and SKIPs alike, is followed with $1,000 of fake money unt
 - Google News' feed is for personal, non-commercial use. If this ever becomes a paid product, switch to a news API that allows commercial use.
 - Facts and rules firing, not advice. Nothing here touches real money.
 
+### 📈 MA crossover scout (`ma_scout.py`, settings in `ma_cross.yaml`)
+After each daily close, the scout downloads the last 100 completed trading days of each symbol in
+`ma_cross.yaml` (default: **AAPL, 20-day vs 50-day, 1 share**) and looks for a **real crossover**: the fast
+average moving from one side of the slow average to the other between two consecutive days.
+
+- **Golden cross** (fast crosses above slow): goes to the desk like any other find. The reporter and planner
+  review it, and **the skeptic can veto it**. Its "tested edge" check is a live backtest of your exact settings on
+  that stock's last 4 years. AAPL 20/50 made +42% vs +138% for just holding, so today the skeptic says SKIP.
+- **Death cross** (fast crosses below slow): the desk closes any MA trade it has open in that stock. It sells only
+  the shares it bought, and it never short-sells.
+- On a BUY it buys `trade_size` shares on the desk's $1,000 Alpaca **paper** account. Each crossover is acted on once.
+
+Change the stock, averages or share count in `ma_cross.yaml`, then commit and push. Check it by hand with
+`.venv/bin/python ma_scout.py`, which only prints what it sees.
+
 ## Daily market digest (`digest.py`)
 Every day at 13:00 UTC (8am New York in winter), `.github/workflows/digest.yml` posts plain facts for each symbol in `signals.yaml`:
 - price and 1-day change

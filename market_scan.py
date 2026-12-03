@@ -30,6 +30,7 @@ import yaml
 
 import scanners as sc
 import desk
+import ma_scout
 import surges
 import universe as u
 from discord_cards import (GRAY, GREEN, PURPLE, RED, SCANNER_WEBHOOK, WEBHOOK, card, cpct, dot,
@@ -308,6 +309,13 @@ def main():
                    content=f"📋 **Daily market summary** · {posted_now()}")
 
     # 3. The trading desk reviews everything the scout found this run, and follows open trades
+    print("MA scout...")
+    try:
+        ma_exits = ma_scout.check(state, now, args.dry_run)
+        if ma_exits:
+            send_cards(ma_exits, dry_run=args.dry_run, webhook=desk.DESK_WEBHOOK, content="🗂️ **Desk trades closed**")
+    except Exception as e:
+        print(f"  ma scout failed ({type(e).__name__}: {e})")
     print("Trading desk...")
     desk.run(state, now, args.dry_run)
 
