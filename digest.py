@@ -20,7 +20,9 @@ import pandas as pd
 import yaml
 import yfinance as yf
 
-from discord_cards import BLUE, HERE, card, cpct, dot, price, send_cards, stripe
+from datetime import timedelta
+
+from discord_cards import BLUE, HERE, asof, card, cpct, dot, posted_now, price, send_cards, stripe
 from signals import log
 
 
@@ -42,9 +44,19 @@ def value_of_1000(close, years):
     return 1000 * close.iloc[-1] / past.iloc[-1]
 
 
+def latest_trade(symbol, kind):
+    """The most recent price and its exact time, from Yahoo's 1-minute bars."""
+    yahoo = f"{symbol}-USD" if kind == "crypto" else symbol
+    m = yf.Ticker(yahoo).history(period="5d", interval="1m")
+    if m.empty:
+        return None, None
+    return float(m["Close"].iloc[-1]), m.index[-1].to_pydatetime() + timedelta(minutes=1)
+
+
 def facts(symbol, kind):
     df = history(symbol, kind)
     close = df["Close"]
+    _, data_time = latest_trade(symbol, kind)   # exact time of the latest price (shown on the card)
     price = close.iloc[-1]
     ma200 = close.rolling(200).mean()
     year_ago = close.index[-1] - pd.DateOffset(years=1)
@@ -54,6 +66,7 @@ def facts(symbol, kind):
     return {
         "symbol": symbol,
         "price": price,
+        "data_time": data_time,
         "chg_1d": close.iloc[-1] / close.iloc[-2] - 1,
         "vs_ma200": price / ma200.iloc[-1] - 1,
         # Did it cross its 200-day average since the previous bar?
@@ -77,6 +90,7 @@ def symbol_card(r):
     """One card per symbol. Stripe: green if up today, red if down."""
     above = r["vs_ma200"] >= 0
     lines = [
+        asof(r["data_time"]) if r["data_time"] else "🕒 price time unknown",
         f"**Today:** {cpct(r['chg_1d'], 1)}",
         f"**vs 200-day average:** {cpct(r['vs_ma200'])}  _({'above' if above else 'below'} its long-term trend)_",
         f"**From 52-week high:** {cpct(r['from_high'])}",
@@ -106,7 +120,7 @@ def build(rows, now):
 
     header = card(
         title=f"☀️ Daily market digest · {now:%a %b %d}",
-        description=(f"**{up} of {len(rows)}** symbols up today.\n\n**Worth noticing**\n"
+        description=(f"{posted_now()}\n**{up} of {len(rows)}** symbols up today.\n\n**Worth noticing**\n"
                      + "\n".join(notes)),
         color=BLUE,
         footer=("Data, not picks · 🟢 positive / 🔴 negative · past performance doesn't predict the future"),

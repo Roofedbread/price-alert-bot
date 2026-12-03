@@ -8,6 +8,7 @@ emojis look the same on desktop and phone.
 
 import json
 import os
+from datetime import datetime, timezone
 
 import requests
 from dotenv import load_dotenv
@@ -52,6 +53,30 @@ def stripe(x):
     return {"🟢": GREEN, "🔴": RED}.get(dot(x), GRAY)
 
 
+def ts(when):
+    """
+    A Discord time tag. Discord shows it in the VIEWER'S own time zone, plus how long ago:
+    e.g. "December 3, 2026 10:04 PM (5 minutes ago)". `when` = datetime, pandas Timestamp or ISO text.
+    """
+    if isinstance(when, str):
+        when = datetime.fromisoformat(when)
+    unix = int(when.timestamp())
+    return f"<t:{unix}:f> (<t:{unix}:R>)"
+
+
+def asof(when, label="Price as of"):
+    """'🕒 Price as of <time> (<x ago>)', with a note when stock data is old because the market is closed."""
+    if isinstance(when, str):
+        when = datetime.fromisoformat(when)
+    stale = (datetime.now(timezone.utc) - when).total_seconds() > 30 * 60
+    note = " · _last trade (market closed or data delayed)_" if stale else ""
+    return f"🕒 {label} {ts(when)}{note}"
+
+
+def posted_now():
+    return f"📮 Posted {ts(datetime.now(timezone.utc))}"
+
+
 def price(p):
     return f"${p:,.2f}" if p >= 1 else f"${p:.6f}"
 
@@ -63,8 +88,8 @@ def card(title, description="", color=GRAY, fields=None, footer=None, timestamp=
                        for n, v, inline in fields][:25]
     if footer:
         e["footer"] = {"text": footer[:2048]}
-    if timestamp:
-        e["timestamp"] = timestamp
+    # Every card shows when it was posted (Discord displays it in the footer, in your time zone)
+    e["timestamp"] = timestamp or datetime.now(timezone.utc).isoformat()
     return e
 
 

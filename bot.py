@@ -21,12 +21,16 @@ import json
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import requests
 import yaml
 import yfinance as yf
 from dotenv import load_dotenv
+
+from discord_cards import asof, posted_now
+
+current_price_time = None  # time of the price being checked right now (set in run_check)
 
 # ---------------------------------------------------------------------------
 # Setup
@@ -80,11 +84,11 @@ def save_state(state):
 # ---------------------------------------------------------------------------
 
 def get_crypto_price(symbol):
-    """Current spot price in USD from Coinbase's free public API (no account needed)."""
+    """Live spot price in USD from Coinbase's free public API. Returns (price, time of the price)."""
     url = f"https://api.coinbase.com/v2/prices/{symbol}-USD/spot"
     resp = requests.get(url, headers=HEADERS, timeout=10)
     resp.raise_for_status()  # turns HTTP errors (like 404 for an unknown coin) into Python errors
-    return float(resp.json()["data"]["amount"])
+    return float(resp.json()["data"]["amount"]), datetime.now(timezone.utc)
 
 
 def get_crypto_history(symbol):
@@ -110,11 +114,16 @@ def get_crypto_daily(symbol):
 
 
 def get_stock_price(symbol):
-    """Latest stock/ETF price from Yahoo Finance via yfinance (free, may be ~15 min delayed)."""
-    price = yf.Ticker(symbol).fast_info["last_price"]
-    if price is None:
+    """
+    Latest stock/ETF trade from Yahoo Finance (free, can be ~15 min delayed).
+    Returns (price, exact time of that trade). Uses 1-minute bars so we know the exact time;
+    when the market is closed, that's the last trade of the session.
+    """
+    df = yf.Ticker(symbol).history(period="5d", interval="1m")
+    if df.empty:
         raise ValueError(f"no price returned for {symbol}")
-    return float(price)
+    when = df.index[-1].to_pydatetime().astimezone(timezone.utc) + timedelta(minutes=1)  # end of that minute
+    return float(df["Close"].iloc[-1]), when
 
 
 def get_stock_history(symbol):
@@ -136,9 +145,15 @@ def get_stock_daily(symbol):
 # Sending alerts
 # ---------------------------------------------------------------------------
 
-def send_alert(message):
-    """Post to Discord if a webhook is set, otherwise just print it."""
+def send_alert(message, price_time=None):
+    """
+    Post to Discord if a webhook is set, otherwise just print it.
+    Every alert gets an exact timestamp: when the price was recorded, and when it was posted.
+    """
     log(f"ALERT: {message}")
+    price_time = price_time or current_price_time
+    stamp = asof(price_time) if price_time else ""
+    message = f"{message}\n{stamp}\n{posted_now()}".replace("\n\n", "\n")
     if not WEBHOOK_URL:
         return
     try:
@@ -234,6 +249,7 @@ def check_move(label, key, price, rule, history_fn, symbol, cooldown_minutes, st
 
 
 def run_check(config, state):
+    global current_price_time  # remembered so every alert shows when its price is from
     cooldown = config.get("cooldown_minutes", 60)
     groups = [
         ("crypto", get_crypto_price, get_crypto_history, get_crypto_daily),
@@ -247,7 +263,7 @@ def run_check(config, state):
             label = rule.get("name", symbol)
             key = f"{group}:{symbol}"
             try:
-                price = get_price(symbol)
+                price, current_price_time = get_price(symbol)
                 log(f"  {label}: {fmt(price)}")
                 check_levels(label, key, price, rule, state)
                 check_range(label, key, price, rule, get_daily, symbol, state)

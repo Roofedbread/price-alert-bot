@@ -25,8 +25,8 @@ import pandas as pd
 import yaml
 import yfinance as yf
 
-from discord_cards import (BLUE, GRAY, GREEN, HERE, PURPLE, RED, SCANNER_WEBHOOK, card, cpct,
-                           dot, price, send_cards)
+from discord_cards import (BLUE, GRAY, GREEN, HERE, PURPLE, RED, SCANNER_WEBHOOK, asof, card,
+                           cpct, dot, price, send_cards)
 from scanners import breakout_with_volume
 from strategies import STRATEGIES, rsi
 
@@ -67,6 +67,16 @@ def completed_bars(df, kind, tf_name, now):
     # Yahoo keeps revising a bar for a few minutes after it closes. Wait 10 minutes so we
     # only ever judge final numbers (otherwise a rule can flip BUY -> SELL on a revision).
     return df[ends + pd.Timedelta(minutes=10) <= now]
+
+
+def bar_end(start, kind, tf_name):
+    """The exact moment a bar's closing price was set (shown on every card)."""
+    if tf_name == "hourly":
+        return start + pd.Timedelta(hours=1)
+    if kind == "crypto":
+        return start + pd.Timedelta(days=1)
+    ny = start.tz_convert("America/New_York")
+    return (ny.normalize() + pd.Timedelta(hours=16)).tz_convert("UTC")   # 4pm New York close
 
 
 def get_bars(symbol, kind, tf_name, now):
@@ -140,6 +150,7 @@ def signal_card(sig, summary, now, scan=None):
                        "_tested edge is weak and faded recently_", False))
     return card(
         title=f"{'🟢 BUY' if buy else '🔴 SELL'}  {sig['symbol']}  @ {price(sig['price'])}",
+        description=asof(sig["data_time"], "Price from the bar that closed") if sig.get("data_time") else "",
         color=GREEN if buy else RED,
         fields=fields,
         footer=f"{DISCLAIMER} · backtest = data the rule had never seen",
@@ -147,7 +158,7 @@ def signal_card(sig, summary, now, scan=None):
     )
 
 
-def scorecard_card(state, cfg, prices, now):
+def scorecard_card(state, cfg, prices, now, as_of=None):
     start = state.get("started", "")[:10]
     fields, beating, total = [], 0, 0
     for tf_name in cfg["timeframes"]:
@@ -174,7 +185,8 @@ def scorecard_card(state, cfg, prices, now):
         fields.append((f"{tf_name.capitalize()} signals", "\n".join(lines), False))
     return card(
         title="📊 Weekly paper-trading scorecard",
-        description=(f"Since **{start}** · fake money · fees included\n"
+        description=((asof(as_of, "Latest prices as of") + "\n" if as_of else "") +
+                     f"Since **{start}** · fake money · fees included\n"
                      f"**{beating} of {total}** strategy groups are beating buy & hold so far."),
         color=GREEN if total and beating > total / 2 else RED,
         fields=fields,
@@ -197,13 +209,14 @@ def scanner_card(ev, scan, now):
     ]
     return card(
         title=f"📢 High-volume breakout · {ev['symbol']} @ {price(ev['price'])}",
+        description=asof(ev["data_time"], "Price from the day that closed") if ev.get("data_time") else "",
         color=PURPLE, fields=fields,
         footer="Unusual activity, not a prediction · I'll track what it does over the next 10 days",
         timestamp=now.isoformat(),
     )
 
 
-def scanner_scorecard_card(state, now):
+def scanner_scorecard_card(state, now, as_of=None):
     """#scanner weekly: how did past high-volume breakouts actually turn out?"""
     done = [e for e in state.get("scanner_events", []) if "result" in e]
     waiting = sum("result" not in e for e in state.get("scanner_events", []))
@@ -220,6 +233,8 @@ def scanner_scorecard_card(state, now):
         desc = "No breakouts have finished their 10-day follow-up yet."
         color = GRAY
     desc += f"\n_{waiting} still being followed._"
+    if as_of:
+        desc = asof(as_of, "Latest prices as of") + "\n" + desc
     return card(title="📊 Weekly scanner scorecard", description=desc, color=color,
                 footer="Live results, so a small sample · not a prediction", timestamp=now.isoformat())
 
@@ -328,6 +343,7 @@ def main():
     state.setdefault("scanner_events", [])         # every high-volume breakout, followed for 10 days
 
     signals, holding_now, prices, scanner_cards = [], [], {}, []
+    price_times = {}   # symbol -> exact time of the price we used
     for tf_name in cfg["timeframes"]:
         for kind in ("crypto", "stocks"):
             cost = cfg["costs"][kind] / 100
@@ -338,7 +354,9 @@ def main():
                     log(f"{tf_name} {symbol}: skipped ({type(e).__name__}: {e})")
                     continue
                 px = float(df["Close"].iloc[-1])
+                data_time = bar_end(df.index[-1], kind, tf_name).isoformat()   # when this price was set
                 prices[symbol] = px
+                price_times[symbol] = data_time
                 state["bh_start"].setdefault(f"{tf_name}|{symbol}", px)
 
                 # Judge each bar only ONCE. If the newest finished bar is the same one we
@@ -365,7 +383,8 @@ def main():
 
                     action = "BUY" if pos == 1 else "SELL"
                     sig = {"action": action, "symbol": symbol, "price": px, "strategy": s["name"],
-                           "timeframe": tf_name, "why": reason(key, s["params"], df, action)}
+                           "timeframe": tf_name, "why": reason(key, s["params"], df, action),
+                           "data_time": data_time}
                     if action == "BUY":
                         paper_buy(acct, px, cost)
                     elif "entry_price" in acct:
@@ -380,7 +399,7 @@ def main():
                         state["scanner_seen"][symbol] = bar
                         avg_vol = df["Volume"].rolling(20).mean().shift(1).iloc[-1]
                         ev = {"symbol": symbol, "kind": kind, "time": now.isoformat(), "price": px,
-                              "vol_ratio": float(df["Volume"].iloc[-1] / avg_vol)}
+                              "vol_ratio": float(df["Volume"].iloc[-1] / avg_vol), "data_time": data_time}
                         state["scanner_events"].append(ev)
                         if not scanner_first:
                             # Already announced in #signals as a range-breakout BUY? Then badge it there
@@ -412,8 +431,9 @@ def main():
     last = state.get("last_scorecard")
     due = now.weekday() == 0 and (not last or (now - datetime.fromisoformat(last)).days >= 6)
     if (args.scorecard or (due and not first_run)) and prices:
-        cards.append(scorecard_card(state, cfg, prices, now))
-        scanner_cards.append(scanner_scorecard_card(state, now))
+        latest = max(price_times.values()) if price_times else None
+        cards.append(scorecard_card(state, cfg, prices, now, latest))
+        scanner_cards.append(scanner_scorecard_card(state, now, latest))
         state["last_scorecard"] = now.isoformat()
 
     log(f"{sum(s['action'] == 'BUY' for s in signals)} buys, {sum(s['action'] == 'SELL' for s in signals)} sells, "
