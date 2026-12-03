@@ -11,3 +11,4 @@ signals_state.json
 __pycache__/
 data/
 market_state.json
+cdp_api_key*.json
