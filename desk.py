@@ -196,8 +196,13 @@ def skeptic(c, news, plan, open_buys, mood):
         checks.append((True, f"Risk to the stop: {plan['risk_pct']:.0%}"))
     # 6. Is the whole market with us?
     if mood is not None and mood < 0:
-        checks.append((None, f"{'Bitcoin' if m == 'crypto' else 'The S&P 500'} is below its 200-day average: "
-                             "breakouts fail more often in down markets"))
+        if m == "crypto":
+            # Tested (strategy-lab/desk_study.py, 5 years, 1,249 trades): crypto finds made +1.5% on average
+            # with BTC above its 200-day, but -1.1% below it, in both early and recent years. Deal-breaker.
+            checks.append((False, f"Bitcoin is {abs(mood):.0%} below its 200-day average: in testing, crypto "
+                                  "breakouts in down markets lost money (avg -2.3% per trade)"))
+        else:
+            checks.append((None, "The S&P 500 is below its 200-day average: breakouts fail more often in down markets"))
     # 7. Too many bets at once?
     if open_buys >= MAX_OPEN_BUYS:
         checks.append((None, f"Desk already has {open_buys} open trades (max {MAX_OPEN_BUYS})"))
