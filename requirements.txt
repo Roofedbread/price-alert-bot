@@ -1,0 +1,4 @@
+requests
+yfinance
+pyyaml
+python-dotenv

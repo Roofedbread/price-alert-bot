@@ -1,0 +1,93 @@
+# Price Alert Bot
+
+Watches crypto and stock prices and pings you in **Discord** when:
+- a price crosses a level you set (e.g. "Bitcoin above $110,000"), or
+- a price moves a lot in a short time (e.g. "Solana moved 5% in an hour").
+
+**Cost: $0.** It uses Coinbase's free public price API for crypto and Yahoo Finance (via `yfinance`) for stocks.
+
+> ⚠️ This bot only *reads* prices. It never trades or touches your money. Alerts are information, not advice.
+
+---
+
+## Setup (one time)
+
+### 1. Python libraries
+This was already done for you. If you ever need to redo it, run these in Terminal from this folder:
+```bash
+python3 -m venv .venv
+```
+```bash
+.venv/bin/pip install -r requirements.txt
+```
+*What this does:* `.venv` is a private box of Python libraries just for this project, so it can't clash with anything else on your Mac.
+
+### 2. Make a Discord webhook (about 2 minutes)
+A **webhook** is a secret web address that lets a program post messages into one Discord channel.
+
+1. In Discord, create a server for yourself if you don't have one (the **+** button on the left → *Create My Own*).
+2. Right-click the channel you want alerts in → **Edit Channel** → **Integrations** → **Webhooks** → **New Webhook**.
+3. Give it a name like "Price Alerts", then click **Copy Webhook URL**.
+4. In this folder, make a copy of `.env.example` named `.env`, open it, and paste the URL after `DISCORD_WEBHOOK_URL=`.
+
+Treat that URL like a password: anyone who has it can post in your channel.
+
+### 3. Test the connection
+```bash
+.venv/bin/python bot.py --test-discord
+```
+You should see "✅ Price Alert Bot is connected!" in your channel.
+
+---
+
+## Using it
+
+**Set your alerts:** open `watchlist.yaml` and edit the symbols and levels. The comments at the top explain each setting.
+
+**Do one check (good for testing):**
+```bash
+.venv/bin/python bot.py --once
+```
+
+**Run it continuously:**
+```bash
+.venv/bin/python bot.py
+```
+It checks every 5 minutes (change `check_every_minutes` in `watchlist.yaml` to adjust). Press **Ctrl + C** to stop it.
+
+---
+
+## Running 24/7 in the cloud (GitHub Actions, free)
+The file `.github/workflows/price-alerts.yml` tells GitHub to run `bot.py --once` about every 5 minutes on its servers. Your Mac can be off.
+
+- **Discord link:** stored as a GitHub **Secret** named `DISCORD_WEBHOOK_URL` (repo → Settings → Secrets and variables → Actions). It's encrypted and never shown in logs.
+- **See runs:** repo page → **Actions** tab. Green ✓ = worked, red ✗ = something failed (click it to see why).
+- **Run it now:** Actions → *Price alerts* → **Run workflow**.
+- **Change your alerts:** edit `watchlist.yaml`, then commit and push it. The next run uses the new settings.
+- **Pause it:** Actions → *Price alerts* → **⋯** → *Disable workflow*.
+- **Timing:** GitHub treats schedules as "best effort", so runs often come 5–15 minutes apart, not exactly every 5.
+- **60-day rule:** GitHub pauses schedules in public repos after 60 days with no new commits. It emails you first. Any small commit (like a watchlist tweak) resets the clock.
+- **Don't run it on your Mac at the same time**, or you'll get every alert twice.
+
+## Good to know
+- **Memory:** `state.json` remembers which alerts already fired, so you aren't spammed. In the cloud it's carried between runs automatically.
+- **"% move" alerts** compare against real 5-minute price history from Coinbase/Yahoo, so they work right away, with no warm-up.
+- **Stock prices** only change during US market hours (9:30am–4pm ET, weekdays) and may be ~15 minutes delayed.
+- **Level alerts fire once** when a price crosses your line, then stay quiet until the price crosses back. That keeps you from getting spammed.
+- **Rate limits:** checking every few minutes is well within the free limits. Don't set `check_every_minutes` below 1.
+
+## Files
+| File | What it is |
+|---|---|
+| `bot.py` | The program |
+| `watchlist.yaml` | Your symbols and alert rules (edit this) |
+| `.env` | Your secret Discord webhook (never share or commit) |
+| `.env.example` | Template for `.env` |
+| `requirements.txt` | List of Python libraries the bot needs |
+| `.github/workflows/price-alerts.yml` | The cloud schedule for GitHub Actions |
+| `state.json` | The bot's memory (created automatically, not committed) |
+
+## Ideas for later
+- RSI / volume-spike alerts
+- Meme coin tracking with rug-pull red flags
+- A daily summary message

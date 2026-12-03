@@ -1,0 +1,10 @@
+# Secrets — never commit
+.env
+
+# The bot's memory between runs (changes constantly, not worth backing up)
+state.json
+.DS_Store
+
+# Python's private copy of libraries (rebuilt from requirements.txt)
+.venv/
+__pycache__/

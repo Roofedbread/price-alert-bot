@@ -1,0 +1,50 @@
+# This file tells GitHub Actions to run the bot on a schedule, on GitHub's servers, for free.
+# You can also run it by hand: repo page → Actions tab → "Price alerts" → "Run workflow".
+
+name: Price alerts
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # every 5 minutes (GitHub often runs it a few minutes late; that's normal)
+  workflow_dispatch:         # adds the "Run workflow" button
+
+# Never run two checks at the same time (they'd both send the same alert).
+concurrency:
+  group: price-alerts
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # Bring back the bot's memory (state.json) from the last run.
+      - uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+
+      - run: python bot.py --once
+        env:
+          # Comes from repo Settings → Secrets and variables → Actions. Never visible in logs.
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+
+      # Save the bot's memory for the next run.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}

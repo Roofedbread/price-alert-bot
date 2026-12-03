@@ -1,0 +1,47 @@
+# ============================================================
+# Your watchlist — edit this file freely, no coding needed.
+# The bot re-reads it every check, so changes apply without a restart.
+#
+# For each symbol you can set any of these (all optional):
+#   above: 100000            -> alert when price goes ABOVE this
+#   below: 80000             -> alert when price goes BELOW this
+#   move_percent: 3          -> alert when price moves 3% (up or down)...
+#   move_window_minutes: 60  -> ...within this many minutes
+#
+# Lines starting with # are comments and are ignored.
+# The example levels below are placeholders: set your own!
+# ============================================================
+
+check_every_minutes: 5   # how often to check prices
+cooldown_minutes: 60     # after a "% move" alert, stay quiet this long for that symbol
+
+# Crypto prices come from Coinbase (symbol = the coin's ticker, e.g. BTC, ETH, SOL, DOGE)
+crypto:
+  - symbol: BTC
+    name: Bitcoin
+    above: 65000
+    below: 55000
+    move_percent: 3
+    move_window_minutes: 60
+
+  - symbol: ETH
+    name: Ethereum
+    move_percent: 4
+    move_window_minutes: 60
+
+  - symbol: SOL
+    name: Solana
+    move_percent: 5
+    move_window_minutes: 60
+
+# Stock/ETF prices come from Yahoo Finance (only move during market hours, ~15 min delay)
+stocks:
+  - symbol: SPY
+    name: S&P 500 ETF
+    move_percent: 1.5
+    move_window_minutes: 60
+
+  - symbol: TSLA
+    name: Tesla
+    move_percent: 3
+    move_window_minutes: 60
