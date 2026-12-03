@@ -91,6 +91,23 @@ def load_market(market, skip):
     return {s: df for s, df in frames.items() if len(df) > 40}, names
 
 
+def watchlist_coin_hits(day):
+    """Breakouts on the watchlist's own coins (BTC, ETH...). They're left out of the scan so they don't
+    post twice (#signals covers them), but the desk should still review them. Desk only, no scanner card."""
+    with open(os.path.join(HERE, "signals.yaml")) as f:
+        coins = yaml.safe_load(f)["symbols"].get("crypto") or []
+    frames = {}
+    for s in coins:
+        try:
+            df = u.completed_days(u.crypto_history(s, days=420), "crypto")
+            if len(df) > 40:
+                frames[s] = df
+        except Exception as e:
+            print(f"  watchlist {s} skipped: {type(e).__name__}")
+    t = day_facts(frames, day, "crypto", {}) if frames else pd.DataFrame()
+    return t[t["hit"]] if not t.empty else t
+
+
 def latest_day(frames):
     """The most recent finished day that most symbols have (ignores a few stragglers)."""
     days = pd.Series([df.index[-1] for df in frames.values()])
@@ -265,6 +282,15 @@ def run_market(market, state, summary, skip, now, dry_run, force):
                                       "change": r.change, "vol_ratio": r.vol_ratio or 0, "dollar_vol": r.dollar_vol,
                                       "time": end, "why": "🔭 " + ("52-week high" if r.high52 else "30-day breakout")
                                                           + " on volume (daily close)"})
+        if market == "crypto":
+            wl = watchlist_coin_hits(day)
+            print(f"  watchlist coins: {len(wl)} hit{'s' * (len(wl) != 1)} → desk")
+            for r in wl.itertuples():
+                desk.add_to_inbox(state, {"market": "crypto", "symbol": r.symbol, "name": r.symbol, "price": r.price,
+                                          "change": r.change, "vol_ratio": r.vol_ratio or 0,
+                                          "dollar_vol": r.dollar_vol, "time": end,
+                                          "why": "🔭 Watchlist coin: " + ("52-week high" if r.high52 else "30-day breakout")
+                                                 + " on volume (daily close)"})
         for r in hits.itertuples():
             state["hits"].append({"market": market, "symbol": r.symbol, "day": key, "price": r.price})
         state["last_day"][market] = key

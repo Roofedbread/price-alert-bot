@@ -153,6 +153,11 @@ average moving from one side of the slow average to the other between two consec
 Change the stock, averages or share count in `ma_cross.yaml`, then commit and push. Check it by hand with
 `.venv/bin/python ma_scout.py`, which only prints what it sees.
 
+### 🔭 Watchlist coins go to the desk too
+The scan leaves out your 8 watchlist symbols so nothing posts twice. But when one of the **watchlist coins**
+(BTC, ETH, SOL, DOGE) makes a 30-day breakout or 52-week high on heavy volume, it still goes to the desk for a full review.
+It gets a desk card only, no scanner card. That has happened about once a month over the past year.
+
 ### 📒 Permanent trade journal (`journal/desk_journal.csv`)
 Every desk trade gets one row, BUYs, WAITs and SKIPs alike: what the scout saw, the news, the skeptic's passed checks,
 deal-breakers and worries, the market mood, and later how the trade ended. Rows are never deleted. The cloud job commits the file
