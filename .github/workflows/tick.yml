@@ -66,6 +66,7 @@ jobs:
             run signals.yml                                      # ~12 min after hourly bars close
             run market-scan.yml                                  # live surges + daily scans
           fi
+          if due 2; then run position.yml; fi                    # hourly update on your holdings
           if [ "$H" -eq 13 ] && due 2; then run digest.yml; fi   # daily digest, 13:02 UTC
           if [ "$(date -u +%d)" = "01" ] && [ "$H" -eq 12 ] && due 17; then run keepalive.yml; fi
           echo "tick at $(date -u +%H:%M) UTC done"

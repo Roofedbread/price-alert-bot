@@ -106,6 +106,11 @@ Every Monday it posts a **scorecard** comparing the paper trades to buy & hold.
 - Expect about 4–5 signals a day, mostly hourly ones.
 - ⚠️ These are rules firing, not advice or predictions. Most of these rules lost to buy & hold in the backtest. The paper scorecard is there to show whether they do any better live.
 
+## Hourly position update (`position.py`)
+Every hour (at :02, started by `tick.yml`), #signals gets a 💼 card for each of your own holdings: price, last-hour and 24-hour change, what your position is worth now, your gain or loss in % and $, and the high/low since you bought. Your holdings are private, so they live in the `MY_POSITIONS` secret (and `.env` locally), never in this public repo. Format:
+`[{"symbol": "SOL", "invested": 64, "entry": 65.10, "bought": "2026-12-03T13:30:00Z"}]`
+Facts only: it never says buy or sell. Fees aren't included.
+
 ## Daily market digest (`digest.py`)
 Every day at 13:00 UTC (8am New York in winter), `.github/workflows/digest.yml` posts plain facts for each symbol in `signals.yaml`:
 - price and 1-day change

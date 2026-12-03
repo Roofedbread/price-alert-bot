@@ -1,0 +1,32 @@
+# Hourly update on your own holdings → #signals. Started by tick.yml at :02 each hour.
+# Your positions live in the MY_POSITIONS secret (never in this public repo).
+
+name: Position update
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: position
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python position.py
+        env:
+          MY_POSITIONS: ${{ secrets.MY_POSITIONS }}
+          DISCORD_SIGNALS_WEBHOOK_URL: ${{ secrets.DISCORD_SIGNALS_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_MENTION_USER_ID: ${{ secrets.DISCORD_MENTION_USER_ID }}
