@@ -12,6 +12,8 @@ sudden moves already go to the price-alerts channel.
 A surge is a fact about what already happened. It doesn't say what comes next.
 """
 
+import json
+import os
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -26,6 +28,28 @@ THRESHOLD = {"crypto": 0.15, "stocks": 0.07}   # minimum jump
 VOL_MULTIPLE = 2.0                             # minimum volume vs normal
 MIN_DOLLAR_VOL = 1e6                           # ignore coins barely trading
 NY = "America/New_York"
+
+# 📊 How past crypto pumps played out (copied from strategy-lab/coingecko_study.py; re-copy when it's re-run)
+STUDY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "coingecko_study_summary.json")
+
+
+def study_odds():
+    """One card field: how 'up 15%+ in a day on 2× volume' coins did over the next 10 days in the study."""
+    try:
+        with open(STUDY_FILE) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    s, b = d["surge"], d["base"]
+
+    def half(h, when):
+        dot = "🟢" if s[h]["avg"] > b[h]["avg"] else "🔴"
+        return (f"{dot} {when}: avg **{s[h]['avg'] * 100:+.1f}%** vs {b[h]['avg'] * 100:+.1f}% for a random coin · "
+                f"{s[h]['hit'] * 100:.0f}% went +{d['jump'] * 100:.0f}% higher ({s[h]['n']} cases)")
+    return ("📊 How pumps like this played out next",
+            f"{half('train', 'Jun–Sep')}\n{half('test', 'Oct–Nov')}\n"
+            f"_Mixed and unproven: {d['coins']} coins, 6 months of CoinGecko data, "
+            f"{d['hold_days']}-day hold after fees._", False)
 
 
 def crypto_surges(skip):
@@ -103,6 +127,8 @@ def surge_card(s, level, earlier_hit=False):
         ("Volume", f"**{s['vol_ratio']:.1f}×** normal" + (" (pace for the day)" if s["market"] == "stocks" else ""), True),
         ("Dollar volume", f"${s['dollar_vol'] / 1e6:,.0f}M", True),
     ]
+    if s["market"] == "crypto" and (odds := study_odds()):   # the study only covered crypto
+        fields.append(odds)
     desc = (f"🕒 Price as of {ts(s['time'])}" + (" · _data delayed_" if stale else "") + thin)
     return card(
         title=f"⚡ Surge{again} · {'Crypto' if s['market'] == 'crypto' else 'S&P 500'} · "

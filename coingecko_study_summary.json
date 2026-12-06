@@ -1,0 +1,34 @@
+{
+ "source": "strategy-lab/coingecko_study.py (copy of its surge_day result; re-copy when the study is re-run)",
+ "period": [
+  "2026-06-09",
+  "2026-11-26"
+ ],
+ "split": "2026-10-01",
+ "coins": 111,
+ "hold_days": 10,
+ "jump": 0.2,
+ "fees": 0.012,
+ "surge": {
+  "train": {
+   "n": 99,
+   "hit": 0.26262626262626265,
+   "avg": 0.01407588235740266
+  },
+  "test": {
+   "n": 17,
+   "hit": 0.4117647058823529,
+   "avg": 0.13166229219447276
+  }
+ },
+ "base": {
+  "train": {
+   "hit": 0.1600414243607106,
+   "avg": 0.029713229147207167
+  },
+  "test": {
+   "hit": 0.04472893946578157,
+   "avg": -0.06926945906489468
+  }
+ }
+}
