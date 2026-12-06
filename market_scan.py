@@ -3,6 +3,7 @@ Whole-market scanner: S&P 500 + the 100 most-traded Coinbase coins. Runs every 3
 
 Every run:
   0. LIVE SURGES → #signals (surges.py): stocks up 7%+ today / coins up 15%+ in 24h, on 2× volume.
+  0b. TREND FLIP → #signals (trend.py): one card when Bitcoin closes 2 days in a row on the other side of its 200-day average.
 
 Once each market's day has closed (crypto: midnight UTC, stocks: 4pm New York):
   1. HITS: coins/stocks that closed at a new 52-week high or 30-day high on 2×+ normal volume.
@@ -32,6 +33,7 @@ import scanners as sc
 import desk
 import ma_scout
 import surges
+import trend
 import universe as u
 from discord_cards import (GRAY, GREEN, PURPLE, RED, SCANNER_WEBHOOK, WEBHOOK, card, cpct, dot,
                            posted_now, price, send_cards, ts)
@@ -316,6 +318,10 @@ def main():
     print("Checking live surges...")
     sp = u.sp500()
     surges.check(state, skip, dict(zip(sp.symbol, sp.name)), now, args.dry_run)
+
+    # 0b. Market trend: one card when Bitcoin flips above/below its 200-day average (cheap, every run)
+    print("Checking market trend...")
+    trend.check(state, args.dry_run)
 
     # 1+2. Daily hits + summary, only when a new day has closed (the big download is skipped otherwise)
     markets = [args.market] if args.market else ["crypto", "stocks"]
