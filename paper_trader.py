@@ -7,7 +7,11 @@ The rule: range breakout on daily bars (the same rule and settings as signals.py
 Alpaca itself is the bot's memory: it compares what the rule wants with what the account holds,
 so a missed run fixes itself on the next one.
 
-Every Monday it posts a scoreboard: the bot vs. simply buying $10,000 of each symbol and holding.
+Since 2026-12-05 it also runs a SECOND rule in its own $10,000 sleeve: ₿ hold Bitcoin only while its daily
+close is above its 200-day average (ranked 2nd of 11 in strategy-lab/strategy_compare.py).
+
+Every Monday it posts a scoreboard: the bot vs. simply buying $10,000 of each symbol and holding,
+plus the ₿ trend rule vs. simply holding $10,000 of Bitcoin.
 That comparison is the whole point. If the bot can't beat holding, the rule isn't worth using.
 
 SAFETY: this file only ever talks to Alpaca's PAPER address, and it refuses to run if the account
@@ -24,6 +28,7 @@ Trades post to DISCORD_PAPER_WEBHOOK_URL (falls back to #signals).
 import argparse
 import json
 import os
+import time
 from datetime import datetime, timezone
 
 import requests
@@ -91,6 +96,97 @@ def rule_wants(sym, kind, cfg, now):
 
 
 # ---------------------------------------------------------------------------
+# ₿ Second strategy, its own $10,000 "sleeve": hold Bitcoin only while it's above its 200-day average.
+# Added 2026-12-05 after strategy-lab/strategy_compare.py ranked it 2nd of 11 (behind only the desk) on
+# return per unit of risk. It shares the account's BTC position with the breakout rule, so the sleeve
+# remembers exactly how much BTC it owns (state["trend"]) and each strategy only ever sells its own share.
+# ---------------------------------------------------------------------------
+
+TREND_SLICE = 10_000
+TREND_FOOTER = "₿ Trend rule · fake money (Alpaca paper) · a rule firing, not advice"
+
+
+def trend_wants(now):
+    """(want 1/0, last close, 200-day average, bar time), judged on the last FINISHED daily bar."""
+    df = get_bars("BTC", "crypto", "daily", now)
+    ma = df["Close"].rolling(200).mean()
+    if len(df) < 201 or ma.isna().iloc[-1]:
+        raise ValueError("not enough daily history for a 200-day average")
+    close, avg = float(df["Close"].iloc[-1]), float(ma.iloc[-1])
+    return int(close > avg), close, avg, df.index[-1]
+
+
+def wait_fill(order_id, tries=8):
+    """Paper crypto orders fill in a second or two; wait for the filled quantity and price."""
+    for _ in range(tries):
+        o = alpaca("GET", f"/v2/orders/{order_id}")
+        if o["status"] == "filled":
+            return float(o["filled_qty"]), float(o["filled_avg_price"])
+        time.sleep(2)
+    raise RuntimeError(f"order {order_id} not filled yet (status {o['status']})")
+
+
+def trend_card(side, close, avg, bar_time, qty, fill, pl=None):
+    gap = close / avg - 1
+    end = bar_end(bar_time, "crypto", "daily").to_pydatetime()
+    if side == "buy":
+        what = f"Bought **${TREND_SLICE:,.0f}** of fake BTC ({qty:.6f} BTC at {price(fill)})"
+        why = f"Bitcoin closed at {price(close)}, **above** its 200-day average of {price(avg)} ({cpct(gap, 1)})"
+    else:
+        what = (f"Sold the sleeve's {qty:.6f} BTC at {price(fill)} · result "
+                f"{'+' if pl >= 0 else '-'}${abs(pl):,.2f}")
+        why = f"Bitcoin closed at {price(close)}, **below** its 200-day average of {price(avg)} ({cpct(gap, 1)})"
+    return card(title=f"₿ Trend rule {'BOUGHT' if side == 'buy' else 'SOLD'} BTC",
+                description=f"{asof(end, 'Daily close from')}\n{posted_now()}\n\n**Why:** {why}.\n{what}",
+                color=GREEN if side == "buy" else RED, footer=TREND_FOOTER)
+
+
+def run_trend(state, held, pending, now, dry_run, cards):
+    """The sleeve's whole job: compare what the rule wants with what the sleeve owns, and fix it."""
+    t = state.setdefault("trend", {"qty": 0.0, "entry": 0.0, "realized": 0.0, "trades": 0})
+    try:
+        want, close, avg, bar_time = trend_wants(now)
+    except Exception as e:
+        log(f"₿ trend rule: skipped ({type(e).__name__}: {e})")
+        return None
+    if "started" not in t:
+        t.update(started=now.isoformat(), start_price=close)
+        log("₿ trend rule: first run, start price saved for its buy & hold comparison")
+    have = t["qty"] > 0
+    log(f"₿ trend rule: BTC {price(close)} vs 200-day {price(avg)} → wants {'IN' if want else 'OUT'} · "
+        f"sleeve is {'IN' if have else 'OUT'}")
+    if want == have or "BTC/USD" in pending or "BTCUSD" in pending:
+        return close
+    if dry_run:
+        log(f"  → would {'BUY' if want else 'SELL'} the sleeve's BTC")
+        return close
+    try:
+        if want:
+            o = alpaca("POST", "/v2/orders", json={"symbol": "BTC/USD", "notional": str(TREND_SLICE),
+                                                    "side": "buy", "type": "market", "time_in_force": "gtc"})
+            qty, fill = wait_fill(o["id"])
+            t.update(qty=qty, entry=fill, trades=t["trades"] + 1)
+            cards.append(trend_card("buy", close, avg, bar_time, qty, fill))
+            log(f"  → BOUGHT {qty:.6f} BTC for the sleeve at {price(fill)}")
+        else:
+            o = alpaca("POST", "/v2/orders", json={"symbol": "BTC/USD", "qty": f"{t['qty']:.9f}",
+                                                    "side": "sell", "type": "market", "time_in_force": "gtc"})
+            qty, fill = wait_fill(o["id"])
+            pl = (fill - t["entry"]) * qty
+            t.update(qty=0.0, entry=0.0, realized=t["realized"] + pl, trades=t["trades"] + 1)
+            cards.append(trend_card("sell", close, avg, bar_time, qty, fill, pl))
+            log(f"  → SOLD the sleeve's {qty:.6f} BTC at {price(fill)} ({pl:+,.2f})")
+    except Exception as e:
+        log(f"₿ trend rule: order failed ({e})")
+    return close
+
+
+def trend_pl(state, btc_now):
+    t = state.get("trend") or {}
+    return t.get("realized", 0.0) + t.get("qty", 0.0) * (btc_now - t.get("entry", 0.0))
+
+
+# ---------------------------------------------------------------------------
 # State: when the bot started + starting prices, for the buy & hold comparison
 # ---------------------------------------------------------------------------
 
@@ -136,7 +232,9 @@ def trade_card(side, sym, kind, close, bar_time, flipped, flip_close, held=None,
 def scoreboard_card(acct, positions, state, prices, now):
     start = datetime.fromisoformat(state["started"])
     start_eq = state.get("start_equity", 100_000.0)
-    bot = float(acct["equity"]) - start_eq
+    btc_now = prices.get("BTC")
+    sleeve = trend_pl(state, btc_now) if btc_now else 0.0
+    bot = float(acct["equity"]) - start_eq - sleeve        # breakout rule only: take the sleeve out
     hold = sum(SLICE * prices[s] / p0 - SLICE for s, p0 in state["start_prices"].items() if s in prices)
     days = max(round((now - start).total_seconds() / 86400), 0)
     lines = []
@@ -155,8 +253,26 @@ def scoreboard_card(acct, positions, state, prices, now):
             ("Verdict so far", ("🟢 The bot is ahead" if bot > hold else "🔴 Holding is ahead")
              + (" · too early to mean much (wait a few months)" if days < 90 else ""), False),
             ("Bot is holding now", "\n".join(lines) or "Nothing, all in cash", False),
-        ],
+        ] + trend_fields(state, btc_now, now),
         footer=FOOTER)
+
+
+def trend_fields(state, btc_now, now):
+    """The ₿ trend sleeve vs simply holding $10,000 of BTC since the sleeve started."""
+    t = state.get("trend") or {}
+    if not btc_now or "started" not in t:
+        return []
+    pl = trend_pl(state, btc_now)
+    hold = TREND_SLICE * btc_now / t["start_price"] - TREND_SLICE
+    days = max(round((now - datetime.fromisoformat(t["started"])).total_seconds() / 86400), 0)
+    status = (f"holding {t['qty']:.6f} BTC (bought at {price(t['entry'])})" if t.get("qty")
+              else "in cash: Bitcoin is below its 200-day average")
+    return [
+        ("₿ Trend rule (BTC above its 200-day)", f"{cpct(pl / TREND_SLICE, 1)} · **{'+' if pl >= 0 else '-'}${abs(pl):,.2f}**", True),
+        ("📦 Just hold $10k BTC", f"{cpct(hold / TREND_SLICE, 1)} · **{'+' if hold >= 0 else '-'}${abs(hold):,.2f}**", True),
+        ("₿ Trend rule now", f"{status} · {t.get('trades', 0)} trades in {days} days"
+         + (" · too early to mean much" if days < 90 else ""), False),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -181,6 +297,12 @@ def main():
     log(f"paper account OK · equity ${float(acct['equity']):,.2f} · holding {sorted(held) or 'nothing'}")
 
     cards, prices = [], {}
+    # ₿ The trend sleeve goes first; then re-read positions so the breakout rule sees the result
+    run_trend(state, held, pending, now, args.dry_run, cards)
+    if not args.dry_run:
+        held = {p["symbol"]: p for p in alpaca("GET", "/v2/positions")}
+        pending = {o["symbol"] for o in alpaca("GET", "/v2/orders", params={"status": "open"})}
+    sleeve_qty = (state.get("trend") or {}).get("qty", 0.0)
     for sym, kind in symbols(cfg):
         try:
             want, close, bar_time, flipped, flip_close = rule_wants(sym, kind, cfg, now)
@@ -190,7 +312,9 @@ def main():
         prices[sym] = close
         order_sym = alpaca_symbol(sym, kind)
         pos_sym = order_sym.replace("/", "")
-        have = pos_sym in held
+        mine = sleeve_qty if pos_sym == "BTCUSD" else 0.0     # BTC the trend sleeve owns isn't the bot's
+        own_qty = float(held[pos_sym]["qty"]) - mine if pos_sym in held else 0.0
+        have = own_qty > 1e-6
         log(f"{sym}: rule wants {'IN' if want else 'OUT'} · bot is {'IN' if have else 'OUT'}"
             + (" · order pending" if order_sym in pending or pos_sym in pending else ""))
         if order_sym in pending or pos_sym in pending or want == have:
@@ -205,6 +329,11 @@ def main():
                     "time_in_force": "gtc" if kind == "crypto" else "day"})
                 cards.append(trade_card("buy", sym, kind, close, bar_time, flipped, flip_close, market_open=market_open))
                 log(f"  → BOUGHT ${SLICE:,} of {sym}")
+            elif mine > 0:     # the sleeve also holds this coin: sell only the bot's own share
+                alpaca("POST", "/v2/orders", json={"symbol": order_sym, "qty": f"{own_qty:.9f}", "side": "sell",
+                                                    "type": "market", "time_in_force": "gtc"})
+                cards.append(trade_card("sell", sym, kind, close, bar_time, flipped, flip_close))
+                log(f"  → SOLD the bot's {own_qty:.6f} {sym} (kept the trend sleeve's share)")
             else:
                 alpaca("DELETE", f"/v2/positions/{pos_sym}")
                 cards.append(trade_card("sell", sym, kind, close, bar_time, flipped, flip_close, held[pos_sym]))
